@@ -1,6 +1,6 @@
 """Record reference outputs of the ORIGINAL OpenFS code (run at the import commit).
 
-    python tests/baseline/make_baseline.py   # from repo root, with legacy `lib/` present
+    python tests/baseline/make_baseline.py   # uses the frozen upstream code in legacy/
 
 Writes tests/baseline/baseline.pt. Refactored code must reproduce these values.
 """
@@ -10,7 +10,7 @@ import sys
 import numpy as np
 import torch
 
-sys.path.insert(0, os.getcwd())
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "legacy"))
 
 from lib.models.diffusion import Diffusion  # noqa: E402
 from lib.models.generator_df import EncoderTransformer  # noqa: E402
