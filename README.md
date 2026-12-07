@@ -24,7 +24,7 @@ from openfs_ja import FingerspellingPipeline
 
 pipe = FingerspellingPipeline.from_pretrained("path/or/username/OpenFS-ja")  # local dir or Hub
 motion = pipe("こんにちは", seed=0, frames_per_char=8, ddim_steps=50)
-motion.landmarks   # (T, 21, 3) float32, xy in [-0.5, 0.5]
+motion.landmarks  # (T, 21, 3) float32, xy in [-0.5, 0.5]
 ```
 
 Invalid input (empty, characters outside the vocabulary, too long) raises `ValueError`.
