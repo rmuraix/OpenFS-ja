@@ -79,8 +79,8 @@ class FingerspellingPipeline:
         """Generate motion for ``text``.
 
         Args:
-            seed: fixes the initial noise (drawn on CPU, so identical on CPU and GPU); random if ``None``,
-                and the seed used is returned in the result.
+            seed: fixes the initial noise (drawn on CPU, so identical on CPU and GPU).
+                Random if ``None``; the seed used is returned in the result.
             frames_per_char: frames per character, or one duration per character.
             ddim_steps: sampling steps (fewer = faster); defaults to the model config.
             max_chars: upper bound on input length.
