@@ -1,0 +1,6 @@
+# Upstream OpenFS .npz files (use with tokenizer.preset=english).
+adapter: chicago_npz
+train_path: data/fingerspelling/Chicago_train_merged_proc_clean.npz
+val_path: data/fingerspelling/Chicago_dev_merged_proc_clean.npz
+representation: 3d
+augment: {resample_prob: 0.8, resample_range: [0.5, 1.5], affine_prob: 0.0, reverse_prob: 0.0}

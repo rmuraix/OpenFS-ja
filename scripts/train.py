@@ -1,0 +1,56 @@
+"""Train the generator (Hydra). See configs/train.yaml."""
+
+import logging
+
+import hydra
+from omegaconf import DictConfig, OmegaConf
+
+from openfs_ja.checkpoint import build_diffusion, build_generator
+from openfs_ja.configuration import ModelConfig
+from openfs_ja.data import AugmentConfig, MotionDataset
+from openfs_ja.data.adapters import CachedLandmarkAdapter, ChicagoNpzAdapter
+from openfs_ja.tokenizer import Tokenizer
+from openfs_ja.training import TrainConfig, Trainer, seed_everything
+
+log = logging.getLogger("train")
+
+
+def build_adapters(data: DictConfig, tok: Tokenizer):
+    if data.adapter == "cached":
+        kw = OmegaConf.to_container(data.cached)
+        make = lambda split: CachedLandmarkAdapter(data.root, split=split, tokenizer=tok, **kw)  # noqa: E731
+        return make("train"), make("val")
+    if data.adapter == "chicago_npz":
+        return ChicagoNpzAdapter(data.train_path, tok), ChicagoNpzAdapter(data.val_path, tok)
+    raise ValueError(f"unknown data.adapter: {data.adapter!r}")
+
+
+@hydra.main(version_base=None, config_path="../configs", config_name="train")
+def main(cfg: DictConfig) -> None:
+    log.info("\n%s", OmegaConf.to_yaml(cfg))
+    tok = getattr(Tokenizer, cfg.tokenizer.preset)()
+    model_cfg = ModelConfig.from_dict(OmegaConf.to_container(cfg.model, resolve=True))
+    train_cfg = TrainConfig(**OmegaConf.to_container(cfg.train, resolve=True))
+
+    seed_everything(train_cfg.seed, train_cfg.deterministic)
+    train_ad, val_ad = build_adapters(cfg.data, tok)
+    if len(train_ad) == 0:
+        raise SystemExit("training split is empty; check data.root / preprocessing")
+    aug = AugmentConfig(**OmegaConf.to_container(cfg.data.augment))
+    train_set = MotionDataset(train_ad, tok, cfg.data.representation, aug)
+    val_set = MotionDataset(val_ad, tok, cfg.data.representation) if len(val_ad) else None
+    log.info("train clips: %d, val clips: %d", len(train_set), len(val_set or []))
+
+    Trainer(
+        build_generator(model_cfg, tok),
+        build_diffusion(model_cfg),
+        tok,
+        model_cfg,
+        train_set,
+        val_set,
+        train_cfg,
+    ).fit()
+
+
+if __name__ == "__main__":
+    main()
