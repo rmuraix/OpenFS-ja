@@ -10,10 +10,12 @@ Trained with [ub-MOJI](https://huggingface.co/datasets/kanglabs/ub-MOJI).
 ## Install
 
 ```bash
-uv venv --python 3.10 && source .venv/bin/activate
-uv pip install torch --index-url https://download.pytorch.org/whl/cpu   # or your CUDA build
-uv pip install -e ".[train,viz,dev]"      # extras: train, preprocess, viz, demo, dev
+uv sync --extra cpu          # or --extra cu124 for CUDA 12.4; dev tools are included by default
+uv sync --extra cpu --extra train --extra viz   # more extras: preprocess, demo
 ```
+
+Run commands with `uv run ...` (e.g. `uv run python scripts/train.py`). Without uv,
+`pip install -e ".[train]"` works after installing the PyTorch build you want.
 
 Inference needs only the core install (`torch`, `numpy`, `safetensors`, `huggingface_hub`).
 
@@ -34,10 +36,10 @@ Rendering is separate: `openfs_ja.visualization` (`examples/generate.py`, `examp
 
 ```bash
 # 1. Obtain ub-MOJI yourself (gated, non-commercial) and extract landmarks (resumable)
-uv pip install -e ".[preprocess]"
-python scripts/preprocess_ubmoji.py --root /path/to/ub-MOJI --out cache/ubmoji
+uv sync --extra cpu --extra train --extra preprocess
+uv run python scripts/preprocess_ubmoji.py --root /path/to/ub-MOJI --out cache/ubmoji
 # 2. Train (Hydra; CPU/CUDA, optional AMP, resumes from runs/<name>/last.pt)
-python scripts/train.py data.root=cache/ubmoji train.out_dir=runs/ja train.device=cuda train.amp=true
+uv run python scripts/train.py data.root=cache/ubmoji train.out_dir=runs/ja train.device=cuda train.amp=true
 ```
 
 Output `runs/ja/best/` is a ready-to-load model directory. Splits are by participant.
@@ -51,7 +53,7 @@ Upstream English checkpoints convert with `scripts/convert_legacy_checkpoint.py`
 ## Development
 
 ```bash
-ruff check . && ruff format --check . && pytest
+uv run ruff check . && uv run ruff format --check . && uv run pytest
 ```
 
 Tests run on CPU without datasets. `tests/baseline/baseline.pt` holds outputs of the original
