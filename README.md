@@ -57,8 +57,9 @@ uv run ruff check . && uv run ruff format --check . && uv run pytest
 ```
 
 Tests run on CPU without datasets. `tests/baseline/baseline.pt` holds outputs of the original
-OpenFS code; the refactored models must reproduce them. The original code is kept in
-[`legacy/`](legacy/) (with its README) for reproducing the paper.
+OpenFS code (upstream commit `0d6fa3f`); the refactored models must reproduce them.
+To reproduce the paper (recognizer, frame classifier, Chicago/FSBoard pipelines), use the
+original repository.
 
 ## License
 

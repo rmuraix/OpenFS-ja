@@ -1,6 +1,6 @@
 """Character tokenizer: vocabulary, normalisation and frame-wise label encoding.
 
-Id layout (identical to upstream OpenFS so legacy checkpoints stay valid)::
+Id layout (identical to upstream OpenFS so upstream checkpoints stay valid)::
 
     0 .. N-1   vocabulary characters; id 0 is the end-of-sequence symbol
     N          BOS

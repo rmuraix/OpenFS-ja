@@ -20,7 +20,7 @@ nothing about datasets, tokenizers or training.
 `EncoderTransformer` and `Diffusion` keep upstream maths and parameter names, so upstream
 `state_dict`s load unchanged. Deliberate differences: optional `torch.Generator` for sampling
 (noise drawn on CPU), `progress` flag, no `return_middle`, no `Global`/`Word` ablation models
-(still in `legacy/`).
+(see upstream).
 
 ## Token ids
 
@@ -45,5 +45,5 @@ implementing `LandmarkExtractor`.
 
 - Upstream `.npz` files are pickled object arrays and load fully into memory; the cache format
   is lazy.
-- Generation evaluation by recognizer accuracy needs a trained recognizer (`legacy/`).
-- Recognizer/frame-classifier training and the Chicago/FSBoard preprocessing remain in `legacy/`.
+- Generation evaluation by recognizer accuracy needs a trained recognizer (train it with upstream OpenFS).
+- Recognizer/frame-classifier training and the Chicago/FSBoard preprocessing are not ported (not needed for ub-MOJI, whose labels come from annotations); use upstream OpenFS at `0d6fa3f`.

@@ -1,8 +1,11 @@
-"""Record reference outputs of the ORIGINAL OpenFS code (run at the import commit).
+"""Record reference outputs of the ORIGINAL OpenFS code.
 
-    python tests/baseline/make_baseline.py   # uses the frozen upstream code in legacy/
+    git clone https://github.com/AIRC-KETI/OpenFS /tmp/openfs
+    git -C /tmp/openfs checkout 0d6fa3f9b5aeaf99171e8c77e89531a22a6fd27
+    python tests/baseline/make_baseline.py /tmp/openfs
 
-Writes tests/baseline/baseline.pt. Refactored code must reproduce these values.
+Writes tests/baseline/baseline.pt. Refactored code must reproduce these values; regenerate
+only to add new checks (torch version changes may shift values slightly).
 """
 import os
 import sys
@@ -10,7 +13,7 @@ import sys
 import numpy as np
 import torch
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "legacy"))
+sys.path.insert(0, os.path.abspath(sys.argv[1]))  # upstream checkout (provides `lib/`)
 
 from lib.models.diffusion import Diffusion  # noqa: E402
 from lib.models.generator_df import EncoderTransformer  # noqa: E402
