@@ -42,8 +42,16 @@ uv run python scripts/preprocess_ubmoji.py --root /path/to/ub-MOJI --out cache/u
 uv run python scripts/train.py data.root=cache/ubmoji train.out_dir=runs/ja train.device=cuda train.amp=true
 ```
 
-Output `runs/ja/best/` is a ready-to-load model directory. Splits are by participant.
-Details: [docs/architecture.md](docs/architecture.md), [docs/ubmoji.md](docs/ubmoji.md).
+Output `runs/ja/best/` is a ready-to-load model directory.
+
+ub-MOJI notes:
+
+- Vocabulary is the 72 kana classes (`Tokenizer.japanese()`); small kana are rejected.
+- Training uses `continuous/` with per-letter segments as frame labels. `isolated/` is cut
+  from `continuous/`: never mix them across splits. Splits are by participant.
+- MediaPipe handedness assumes mirrored input; set `data.cached.mirrored_input` accordingly.
+- Landmarks are cached raw; per-frame normalisation (which drops hand position/size) is applied
+  at load time, so alternatives can be tried. `preprocessing.fps` defaults to 15 (upstream demo).
 
 ## Model directory format
 
