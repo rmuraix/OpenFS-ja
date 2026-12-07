@@ -1,26 +1,27 @@
-outputs
-outputs_save
-multirun
-data
-text
-__pycache__
-
+# runs / artifacts
+/outputs/
+/outputs_save/
+/multirun/
+/runs/
+/data/
+/demo/
+*.pth
+*.pt
+!tests/baseline/baseline.pt
+*.safetensors
 *.mp4
 *.avi
-*.csv
 
-*old*
-temp_frames
+# python
+__pycache__/
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
 
-*.pth
-*.jpg
-*.png
-.cache
+# misc
+.cache/
 .vscode/
-test_results/
-figures/
-logs/
-demo/
-check_frame_label/
-
 .DS_Store

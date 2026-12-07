@@ -1,0 +1,48 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "openfs-ja"
+version = "0.1.0.dev0"
+description = "Japanese fingerspelling motion generation, based on OpenFS"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+dependencies = [
+    "numpy>=1.23",
+    "torch>=2.2",
+    "safetensors>=0.4",
+    "huggingface_hub>=0.23",
+    "tqdm",
+]
+
+[project.optional-dependencies]
+train = ["hydra-core>=1.3", "omegaconf", "scipy"]
+preprocess = ["mediapipe>=0.10.9", "opencv-python-headless"]
+viz = ["matplotlib", "imageio[ffmpeg]"]
+demo = ["gradio>=4", "matplotlib", "imageio[ffmpeg]"]
+dev = ["pytest", "ruff"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/openfs_ja"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+extend-exclude = ["legacy", "tests/baseline/make_baseline.py"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+# Vendored from PyTorch; kept verbatim for checkpoint compatibility.
+"src/openfs_ja/recognition/transformer.py" = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.format]
+exclude = ["src/openfs_ja/recognition/transformer.py"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["ignore::UserWarning"]
