@@ -60,6 +60,6 @@ def test_train_then_generate(tmp_path, rep, dims):
 
     pipe = FingerspellingPipeline.from_pretrained(out / "best", device="cpu")
     motion = pipe("あい", seed=0)
-    assert (
-        motion.landmarks.shape == (6, 21, dims)
-    )  # 0.3 s letters at the measured 10 fps -> 3 frames each and np.isfinite(motion.landmarks).all()
+    # 0.3 s letters at the measured 10 fps -> 3 frames each
+    assert motion.landmarks.shape == (6, 21, dims)
+    assert np.isfinite(motion.landmarks).all()
