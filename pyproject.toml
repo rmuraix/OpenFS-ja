@@ -18,11 +18,11 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-train = ["hydra-core>=1.3", "omegaconf", "scipy"]
+train = ["hydra-core>=1.3", "omegaconf"]
 preprocess = ["mediapipe>=0.10.9", "opencv-python-headless"]
 viz = ["matplotlib", "imageio[ffmpeg]"]
 demo = ["gradio>=4", "matplotlib", "imageio[ffmpeg]"]
-dev = ["pytest", "ruff"]
+dev = ["pytest", "ruff", "scipy"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/openfs_ja"]
