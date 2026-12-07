@@ -65,6 +65,11 @@ class LandmarkCache:
         tmp = path.with_suffix(".tmp.npz")
         np.savez_compressed(tmp, **{k: getattr(clip, k) for k in _ARRAYS})
         os.replace(tmp, path)
+        idx = np.flatnonzero(clip.detected)
+        max_gap_len = int(np.diff(idx).max() - 1) if len(idx) > 1 else 0  # longest interior gap
+        stamps = np.diff(clip.timestamps_ms)
+        # only real video timestamps (ms); image folders use frame indices as stamps
+        fps = float(1000 / np.median(stamps)) if len(stamps) and np.median(stamps) > 5 else None
         record = {
             "id": source.id,
             "text": source.text,
@@ -73,6 +78,8 @@ class LandmarkCache:
             "num_frames": len(clip),
             "detected_ratio": float(clip.detected.mean()),
             "extractor": extractor,
+            "max_gap_len": max_gap_len,
+            "fps": fps,
             **source.extra,
         }
         with open(self.manifest_path, "a", encoding="utf-8") as f:

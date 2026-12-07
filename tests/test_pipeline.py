@@ -101,3 +101,18 @@ def test_inference_import_needs_no_training_deps():
         "assert not {'hydra','omegaconf','scipy'} & set(sys.modules), sys.modules.keys()"
     )
     subprocess.run([sys.executable, "-c", code], check=True)
+
+
+def test_input_type_and_seed_validation(saved):
+    pipe = FingerspellingPipeline.from_pretrained(saved, device="cpu")
+    with pytest.raises(TypeError):
+        pipe(None)
+    for bad in (2**70, -1, 1.5, True):
+        with pytest.raises(ValueError, match="seed"):
+            pipe("あ", seed=bad)
+
+
+def test_typo_in_local_path_is_a_file_error():
+    for p in ("runs/ja/best", "./x", "/nonexistent/model"):
+        with pytest.raises(FileNotFoundError):
+            FingerspellingPipeline.from_pretrained(p)

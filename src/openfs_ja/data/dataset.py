@@ -51,10 +51,6 @@ class MotionDataset(Dataset):
     def __len__(self) -> int:
         return len(self.adapter)
 
-    @property
-    def words(self) -> list[str]:
-        return [self.adapter[i].text for i in range(len(self))]
-
     def _get_rng(self) -> np.random.Generator:
         seed = torch.initial_seed()  # differs per worker and per epoch
         if self._rng is None or self._rng_seed != seed:

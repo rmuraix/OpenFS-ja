@@ -69,4 +69,4 @@ exclude = ["src/openfs_ja/recognition/transformer.py"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
-filterwarnings = ["ignore::UserWarning"]
+filterwarnings = ["ignore:The PyTorch API of nested tensors:UserWarning"]

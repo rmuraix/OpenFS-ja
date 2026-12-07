@@ -100,6 +100,8 @@ class FingerspellingPipeline:
 
         if seed is None:
             seed = int(torch.randint(0, 2**31 - 1, (1,)))
+        elif isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed < 2**63:
+            raise ValueError("seed must be an integer in [0, 2**63)")
         generator = torch.Generator().manual_seed(seed)
         overrides = {} if ddim_steps is None else {"ddim_steps": ddim_steps}
         diffusion = build_diffusion(self.config, **overrides).to(self.device)

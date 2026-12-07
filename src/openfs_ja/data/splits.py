@@ -23,9 +23,14 @@ def split_by_group(
     n = len(unique)
     n_train = round(n * ratios[0])
     n_val = round(n * ratios[1])
+    counts = [n_train, n_val, n - n_train - n_val]
+    for i in (1, 2):  # a non-zero ratio must not end up with an empty split
+        if ratios[i] > 0 and counts[i] == 0 and counts[0] > 1:
+            counts[0] -= 1
+            counts[i] += 1
     owner = {}
     for k, g in enumerate(unique):
-        owner[g] = "train" if k < n_train else "val" if k < n_train + n_val else "test"
+        owner[g] = "train" if k < counts[0] else "val" if k < counts[0] + counts[1] else "test"
     splits: dict[str, list[int]] = {"train": [], "val": [], "test": []}
     for idx, g in enumerate(groups):
         splits[owner[g]].append(idx)

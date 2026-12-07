@@ -7,6 +7,7 @@ Loading needs no training dependencies (no hydra, scipy or datasets).
 
 from __future__ import annotations
 
+import re
 from dataclasses import asdict
 from pathlib import Path
 
@@ -17,6 +18,7 @@ from .configuration import ModelConfig
 from .models import Diffusion, EncoderTransformer
 from .tokenizer import Tokenizer
 
+_REPO_ID = re.compile(r"\w[\w.-]*(/\w[\w.-]*)?")  # name or owner/name; else a path
 WEIGHTS_FILE = "model.safetensors"
 CONFIG_FILE = "config.json"
 
@@ -73,8 +75,8 @@ def resolve_path(path_or_repo: str | Path, revision: str | None = None) -> Path:
     p = Path(path_or_repo)
     if p.is_dir():
         return p
-    if p.exists() or str(path_or_repo).startswith((".", "/", "~")):
-        raise FileNotFoundError(f"{path_or_repo} is not a model directory")
+    if p.exists() or not _REPO_ID.fullmatch(str(path_or_repo)):
+        raise FileNotFoundError(f"{path_or_repo} is not a model directory or a Hub repo id")
     from huggingface_hub import snapshot_download
 
     return Path(

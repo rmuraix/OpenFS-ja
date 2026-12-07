@@ -174,3 +174,15 @@ def test_chicago_adapter_reads_upstream_layout(tmp_path):
     assert not ad._labels_match_word(0, TOK)
     ad.words[0] = "ab"
     assert MotionDataset(ad, TOK)[1]["frame_label"].tolist() == [-1, 2, 2, 1, 1]
+
+
+def test_split_gives_every_nonzero_ratio_a_group():
+    groups = [f"p{i}" for i in range(5)]
+    splits = split_by_group(groups, (0.8, 0.1, 0.1), seed=0)
+    assert all(len(v) >= 1 for v in splits.values())
+    assert_no_overlap(groups, splits)
+
+
+def test_resample_empty_is_a_clear_error():
+    with pytest.raises(ValueError, match="empty"):
+        resample_pose_and_label(np.zeros((0, 21, 3), np.float32), None, np.random.default_rng(0))

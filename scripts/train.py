@@ -29,13 +29,26 @@ def build_adapters(data: DictConfig, tok: Tokenizer):
 def main(cfg: DictConfig) -> None:
     log.info("\n%s", OmegaConf.to_yaml(cfg))
     tok = getattr(Tokenizer, cfg.tokenizer.preset)()
-    model_cfg = ModelConfig.from_dict(OmegaConf.to_container(cfg.model, resolve=True))
+    model_dict = OmegaConf.to_container(cfg.model, resolve=True)
+    # null entries mean "take from the data (if available) else the ModelConfig default"
+    model_dict["preprocessing"] = {
+        k: v for k, v in model_dict["preprocessing"].items() if v is not None
+    }
+    model_cfg = ModelConfig.from_dict(model_dict)
     train_cfg = TrainConfig(**OmegaConf.to_container(cfg.train, resolve=True))
 
     seed_everything(train_cfg.seed, train_cfg.deterministic)
     train_ad, val_ad = build_adapters(cfg.data, tok)
     if len(train_ad) == 0:
         raise SystemExit("training split is empty; check data.root / preprocessing")
+    stats = train_ad.stats() if hasattr(train_ad, "stats") else {}
+    for key, value in stats.items():
+        if key not in model_dict["preprocessing"]:
+            setattr(model_cfg.preprocessing, key, value)
+    # pose_dim follows the representation (3d: x,y,z; 2d: x,y)
+    dims = 2 if cfg.data.representation == "2d" else 3
+    model_cfg.generator.pose_dim = model_cfg.preprocessing.num_joints * dims
+    log.info("preprocessing config: %s", model_cfg.preprocessing)
     aug = AugmentConfig(**OmegaConf.to_container(cfg.data.augment))
     train_set = MotionDataset(train_ad, tok, cfg.data.representation, aug)
     val_set = MotionDataset(val_ad, tok, cfg.data.representation) if len(val_ad) else None

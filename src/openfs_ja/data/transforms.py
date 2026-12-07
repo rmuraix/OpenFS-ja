@@ -43,6 +43,8 @@ def prepare_poses(poses: np.ndarray, is_left: bool, normalize_value: float = 0.5
 def _resample_axis0(x: np.ndarray, out_len: int, order: int) -> np.ndarray:
     """Align-corners resampling along axis 0 (matches ``scipy.ndimage.zoom``, order 0 or 1)."""
     n = len(x)
+    if n == 0:
+        raise ValueError("cannot resample an empty sequence")
     pos = np.arange(out_len) * ((n - 1) / (out_len - 1)) if out_len > 1 else np.zeros(1)
     if order == 0:
         return x[np.clip(np.floor(pos + 0.5).astype(int), 0, n - 1)]

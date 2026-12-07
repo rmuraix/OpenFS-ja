@@ -21,7 +21,8 @@ class CachedLandmarkAdapter:
         split: keep only manifest records with this ``split`` (``None`` keeps all).
         landmark: ``"image"`` (what upstream trained on) or ``"world"``.
         min_detected_ratio: clips with fewer detected frames are dropped.
-        max_gap: clips with an interior gap longer than this many frames are dropped.
+        max_gap: clips with an interior gap longer than this many frames are dropped (needs a
+            cache written with ``max_gap_len``; older caches fail at read time).
         tokenizer: enables frame labels from manifest ``segments`` (e.g. ub-MOJI annotations).
         hand: ``"auto"`` uses the majority detected handedness, or force ``"left"``/``"right"``.
         mirrored_input: MediaPipe labels assume a mirrored (selfie) image. For un-mirrored
@@ -51,11 +52,29 @@ class CachedLandmarkAdapter:
             r
             for r in self.cache.records()
             if (split is None or r.get("split") == split)
+            and 0 < r["detected_ratio"]
             and r["detected_ratio"] >= min_detected_ratio
+            and (max_gap is None or r.get("max_gap_len", 0) <= max_gap)
         ]
 
     def __len__(self) -> int:
         return len(self.records)
+
+    def stats(self) -> dict[str, float]:
+        """Data-derived ``fps`` and ``frames_per_char`` (medians; keys missing if unknown)."""
+        out: dict[str, float] = {}
+        fps = [r["fps"] for r in self.records if r.get("fps")]
+        if fps:
+            out["fps"] = float(np.median(fps))
+            dur = [
+                (end - start) * r["fps"]
+                for r in self.records
+                if r.get("fps")
+                for _, start, end in r.get("segments", [])
+            ]
+            if dur:
+                out["frames_per_char"] = max(1, round(float(np.median(dur))))
+        return out
 
     @property
     def groups(self) -> list[str]:

@@ -141,3 +141,30 @@ def test_cached_adapter_feeds_dataset(tmp_path):
     assert CachedLandmarkAdapter(tmp_path, min_detected_ratio=0.9).records == []
     with pytest.raises(ValueError):
         CachedLandmarkAdapter(tmp_path, hand="both")
+
+
+def test_long_gaps_are_filtered_up_front_and_stats(tmp_path):
+    cache = LandmarkCache(tmp_path)
+    src = [
+        ClipSource("gappy", "p", "ab", extra={"segments": [["a", 0.0, 0.2], ["b", 0.2, 0.4]]}),
+        ClipSource("ok", "p", "ab", extra={"segments": [["a", 0.0, 0.2], ["b", 0.2, 0.4]]}),
+    ]
+
+    def reader(path):
+        # 30 frames at 100 fps (10 ms steps); the gappy clip loses frames 5..14
+        for i in range(30):
+            gap = path == "p" and 5 <= i < 15 and reader.name == "gappy"
+            yield np.full((4, 4, 3), 0 if gap else 1, np.uint8), i * 10.0
+
+    reader.name = "gappy"
+    extract_to_cache(src[:1], FakeExtractor(), cache, reader)
+    reader.name = "ok"
+    extract_to_cache(src[1:], FakeExtractor(), cache, reader)
+    rec = {r["id"]: r for r in cache.records()}
+    assert rec["gappy"]["max_gap_len"] == 10 and rec["ok"]["max_gap_len"] == 0
+    assert rec["ok"]["fps"] == pytest.approx(100.0)
+
+    ad = CachedLandmarkAdapter(tmp_path, max_gap=5)
+    assert [r["id"] for r in ad.records] == ["ok"]  # dropped at init, never crashes training
+    MotionDataset(ad, Tokenizer(["$", "a", "b"]))[0]
+    assert ad.stats() == {"fps": 100.0, "frames_per_char": 20}

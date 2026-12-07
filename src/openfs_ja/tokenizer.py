@@ -106,6 +106,8 @@ class Tokenizer:
 
     # ------------------------------------------------------------------ text <-> ids
     def normalize(self, text: str) -> str:
+        if not isinstance(text, str):
+            raise TypeError(f"text must be str, got {type(text).__name__}")
         return NORMALIZERS[self.normalizer](str(text)).strip()
 
     def validate(self, text: str) -> str:

@@ -8,10 +8,11 @@ defaults:
 tokenizer:
   preset: japanese  # japanese (ub-MOJI classes) | english (upstream ChicagoFSWild)
 
-model:  # -> openfs_ja.ModelConfig (stored as config.json next to the weights)
-  generator: {pose_dim: 63, d_model: 256, nhead: 4, num_layers: 8, dim_feedforward: 1024, dropout: 0.1, activation: gelu}
+model:  # -> openfs_ja.ModelConfig (config.json); generator.pose_dim is derived from data.representation
+  generator: {d_model: 256, nhead: 4, num_layers: 8, dim_feedforward: 1024, dropout: 0.1, activation: gelu}
   diffusion: {beta_1: 1.0e-4, beta_T: 0.02, T: 1000, schedule_name: cosine, sampling_name: ddim, eta: 0.0, ddim_steps: 50}
-  preprocessing: {fps: 15.0, frames_per_char: 8}
+  # null = measured from the data (median), falling back to 15 fps / 8 frames per letter
+  preprocessing: {fps: null, frames_per_char: null}
 
 train:  # -> openfs_ja.training.TrainConfig
   epochs: 1000
