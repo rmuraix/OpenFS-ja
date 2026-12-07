@@ -1,0 +1,16 @@
+pandas
+opencv-python
+# scikit-learn
+mediapipe==0.10.9
+hydra-core
+numpy==1.23.5
+openpyxl
+
+imageio
+imageio[ffmpeg]
+# chumpy
+
+gdown
+
+parmap
+ultralytics==8.3.128
