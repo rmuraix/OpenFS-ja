@@ -41,6 +41,7 @@ class PreprocessingConfig:
     normalization: str = "per_frame_minmax_xy"
     mirror_left_hand: bool = True
     fps: float = 15.0
+    frames_per_char: int = 8  # typical letter duration, used as the generation default
 
 
 @dataclass

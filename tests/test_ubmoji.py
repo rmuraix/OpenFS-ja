@@ -1,0 +1,110 @@
+"""ub-MOJI support, tested on a tiny synthetic tree (no real dataset content)."""
+
+import numpy as np
+import pytest
+
+from openfs_ja.data import MotionDataset, assert_no_overlap, split_by_group
+from openfs_ja.data.adapters import CachedLandmarkAdapter
+from openfs_ja.data.adapters.ubmoji import (
+    build_sources,
+    load_class_map,
+    load_participants,
+    parse_video_id,
+)
+from openfs_ja.preprocessing import HandDetection, LandmarkCache, extract_to_cache
+from openfs_ja.tokenizer import JAPANESE_CHARS, Tokenizer
+
+CLASSES = "index,class,hiragana\n0,a,あ\n1,ka,か\n2,ma,ま\n3,ga,が\n4,long,ー\n"
+TOML = """
+["aka_018_202310_t001"]
+duration = 1.0
+fps = 10.0
+[["aka_018_202310_t001".annotations]]
+annotation_id = "ann_2"
+label = "ka"
+label_id = 1
+segment = [0.5, 0.9]
+[["aka_018_202310_t001".annotations]]
+annotation_id = "ann_1"
+label = "a"
+label_id = 0
+segment = [0.1, 0.4]
+
+["missing_007_202310_t001"]
+duration = 1.0
+fps = 10.0
+"""
+
+
+@pytest.fixture
+def root(tmp_path):
+    (tmp_path / "classes.csv").write_text(CLASSES, encoding="utf-8")
+    (tmp_path / "annotations.toml").write_text(TOML, encoding="utf-8")
+    (tmp_path / "participants.csv").write_text(
+        "participant_id,dominant_hand\n18,0\n7,1\n", encoding="utf-8"
+    )
+    v = tmp_path / "continuous" / "videos" / "words"
+    v.mkdir(parents=True)
+    (v / "aka_018_202310_t001.mp4").write_bytes(b"")
+    return tmp_path
+
+
+def test_japanese_tokenizer_covers_all_72_classes():
+    tok = Tokenizer.japanese()
+    assert len(JAPANESE_CHARS) == 72 and tok.vocab_size == 73
+    assert tok.encode("ガ", add_special_tokens=False) == [tok.char_to_id["が"]]  # katakana
+    assert tok.decode(tok.encode("こんにちは")) == "こんにちは"
+    for text in ("か\u3099", "か\u309b", "ｶﾞ"):  # combining / spacing / half-width dakuten
+        assert tok.encode(text, add_special_tokens=False) == [tok.char_to_id["が"]]
+    with pytest.raises(ValueError):
+        tok.encode("きゃ")  # small kana are not ub-MOJI classes
+
+
+def test_build_sources(root):
+    assert load_class_map(root)["long"] == "ー"
+    assert parse_video_id("aka_018_202310_t001")["participant"] == "018"
+    assert load_participants(root)["18"]["dominant_hand"] == "0"
+    (src,) = build_sources(root)  # video listed in toml but absent on disk is skipped
+    assert src.text == "あか" and src.group == "018"  # sorted by segment start
+    assert src.extra["segments"] == [["あ", 0.1, 0.4], ["か", 0.5, 0.9]]
+
+
+def test_unknown_label_is_an_error(root):
+    (root / "classes.csv").write_text("index,class,hiragana\n0,a,あ\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="not in classes.csv"):
+        build_sources(root)
+
+
+class Fake:
+    name = "fake"
+
+    def __call__(self, frame):
+        lm = np.random.default_rng(0).uniform(size=(21, 3)).astype(np.float32)
+        return [HandDetection(lm, lm, 0, 0.9)]
+
+    def close(self):
+        pass
+
+
+def test_segments_become_frame_labels(root, tmp_path_factory):
+    cache = LandmarkCache(tmp_path_factory.mktemp("cache"))
+
+    def reader(_):  # 10 fps, 10 frames
+        for i in range(10):
+            yield np.ones((4, 4, 3), np.uint8), i * 100.0
+
+    extract_to_cache(build_sources(root), Fake(), cache, reader)
+    tok = Tokenizer.japanese()
+    ad = CachedLandmarkAdapter(cache.root, tokenizer=tok)
+    a, ka = tok.char_to_id["あ"], tok.char_to_id["か"]
+    assert ad[0].frame_label.tolist() == [0, a, a, a, 0, ka, ka, ka, ka, 0]
+    item = MotionDataset(ad, tok)[0]
+    assert item["frame_label"].tolist() == ad[0].frame_label.tolist()
+    assert item["word"] == "あか"
+
+
+def test_participant_split_has_no_leakage():
+    groups = [f"{p:03d}" for p in range(18) for _ in range(5)]
+    splits = split_by_group(groups, (0.7, 0.15, 0.15), seed=0)
+    assert_no_overlap(groups, splits)
+    assert all(len(v) > 0 for v in splits.values())

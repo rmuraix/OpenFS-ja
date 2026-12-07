@@ -9,6 +9,7 @@ import numpy as np
 from openfs_ja.preprocessing.cache import LandmarkCache
 from openfs_ja.preprocessing.landmarks import LEFT
 from openfs_ja.preprocessing.transforms import fill_missing
+from openfs_ja.tokenizer import Tokenizer
 
 from .base import MotionSample
 
@@ -21,6 +22,7 @@ class CachedLandmarkAdapter:
         landmark: ``"image"`` (what upstream trained on) or ``"world"``.
         min_detected_ratio: clips with fewer detected frames are dropped.
         max_gap: clips with an interior gap longer than this many frames are dropped.
+        tokenizer: enables frame labels from manifest ``segments`` (e.g. ub-MOJI annotations).
         hand: ``"auto"`` uses the majority detected handedness, or force ``"left"``/``"right"``.
         mirrored_input: MediaPipe labels assume a mirrored (selfie) image. For un-mirrored
             camera footage keep ``False`` so labels are swapped.
@@ -35,6 +37,7 @@ class CachedLandmarkAdapter:
         max_gap: int | None = None,
         hand: str = "auto",
         mirrored_input: bool = False,
+        tokenizer: Tokenizer | None = None,
     ) -> None:
         if landmark not in ("image", "world"):
             raise ValueError("landmark must be 'image' or 'world'")
@@ -43,6 +46,7 @@ class CachedLandmarkAdapter:
         self.cache = LandmarkCache(root)
         self.landmark, self.max_gap = landmark, max_gap
         self.hand, self.mirrored_input = hand, mirrored_input
+        self.tokenizer = tokenizer
         self.records = [
             r
             for r in self.cache.records()
@@ -76,4 +80,16 @@ class CachedLandmarkAdapter:
             text=rec["text"],
             name=rec["id"],
             is_left=self._is_left(clip.handedness),
+            frame_label=self._segment_labels(rec, clip.timestamps_ms),
         )
+
+    def _segment_labels(self, rec: dict, timestamps_ms: np.ndarray) -> np.ndarray | None:
+        """Frame-wise labels from ``segments`` (``[char, start_s, end_s]``) in the manifest;
+        frames outside every segment get 0 (blank). ``None`` if no segments / no tokenizer."""
+        if self.tokenizer is None or not rec.get("segments"):
+            return None
+        t = timestamps_ms / 1000.0
+        labels = np.zeros(len(t), dtype=np.int64)
+        for char, start, end in rec["segments"]:
+            labels[(t >= start) & (t < end)] = self.tokenizer.char_to_id[char]
+        return labels

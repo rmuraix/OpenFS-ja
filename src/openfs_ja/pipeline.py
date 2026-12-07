@@ -71,7 +71,7 @@ class FingerspellingPipeline:
         self,
         text: str,
         seed: int | None = None,
-        frames_per_char: int | Sequence[int] = 8,
+        frames_per_char: int | Sequence[int] | None = None,
         ddim_steps: int | None = None,
         max_chars: int = 64,
         progress: bool = False,
@@ -81,7 +81,8 @@ class FingerspellingPipeline:
         Args:
             seed: fixes the initial noise (drawn on CPU, so identical on CPU and GPU).
                 Random if ``None``; the seed used is returned in the result.
-            frames_per_char: frames per character, or one duration per character.
+            frames_per_char: frames per character, or one duration per character
+                (default: ``config.preprocessing.frames_per_char``).
             ddim_steps: sampling steps (fewer = faster); defaults to the model config.
             max_chars: upper bound on input length.
         """
@@ -89,6 +90,8 @@ class FingerspellingPipeline:
         norm = tok.validate(text)
         if len(norm) > max_chars:
             raise ValueError(f"text has {len(norm)} characters; max_chars is {max_chars}")
+        if frames_per_char is None:
+            frames_per_char = self.config.preprocessing.frames_per_char
         labels = tok.frame_labels(norm, frames_per_char)
         if len(labels) > MAX_FRAMES:
             raise ValueError(f"sequence would have {len(labels)} frames; maximum is {MAX_FRAMES}")

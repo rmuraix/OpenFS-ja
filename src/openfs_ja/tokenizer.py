@@ -16,6 +16,26 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 ENGLISH_CHARS = "$abcdefghijklmnopqrstuvwxyz .&'@"  # upstream ChicagoFSWild vocabulary
+# ub-MOJI classes (classes.csv, v26.09): 71 kana incl. voiced/semi-voiced, plus the long-vowel mark.
+# No small kana (ゃゅょっ) exist in the dataset, so they are rejected as out-of-vocabulary.
+JAPANESE_CHARS = (
+    "あいうえお"
+    "かきくけこ"
+    "さしすせそ"
+    "たちつてと"
+    "なにぬねの"
+    "はひふへほ"
+    "まみむめも"
+    "やゆよ"
+    "らりるれろ"
+    "わをん"
+    "がぎぐげご"
+    "ざじずぜぞ"
+    "だぢづでど"
+    "ばびぶべぼ"
+    "ぱぴぷぺぽ"
+    "ー"
+)
 IGNORE_LABEL = -100  # padding value of label tensors in collated batches
 
 
@@ -25,6 +45,7 @@ def _lower(text: str) -> str:
 
 def _japanese(text: str) -> str:
     """NFKC, then katakana -> hiragana, so both scripts map to one fingerspelling class."""
+    text = text.replace("\u309b", "\u3099").replace("\u309c", "\u309a")  # spacing -> combining
     text = unicodedata.normalize("NFKC", text)
     text = "".join(chr(ord(c) - 0x60) if "ァ" <= c <= "ヶ" else c for c in text)
     return text.lower()
@@ -76,6 +97,12 @@ class Tokenizer:
     @classmethod
     def english(cls) -> Tokenizer:
         return cls(list(ENGLISH_CHARS), normalizer="lower")
+
+    @classmethod
+    def japanese(cls) -> Tokenizer:
+        """ub-MOJI kana classes; id 0 is the EOS placeholder ``$``. Katakana and half-width
+        input are normalised to hiragana."""
+        return cls(["$", *JAPANESE_CHARS], normalizer="japanese")
 
     # ------------------------------------------------------------------ text <-> ids
     def normalize(self, text: str) -> str:
