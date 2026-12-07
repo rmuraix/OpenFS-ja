@@ -19,7 +19,7 @@ dependencies = [
 
 [project.optional-dependencies]
 train = ["hydra-core>=1.3", "omegaconf"]
-preprocess = ["mediapipe>=0.10.9", "opencv-python-headless"]
+preprocess = ["mediapipe>=0.10.9,<0.10.22", "opencv-python-headless"]  # legacy `solutions` API
 viz = ["matplotlib", "imageio[ffmpeg]"]
 demo = ["gradio>=4", "matplotlib", "imageio[ffmpeg]"]
 dev = ["pytest", "ruff", "scipy"]

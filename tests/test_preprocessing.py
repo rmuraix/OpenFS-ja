@@ -1,0 +1,143 @@
+import json
+
+import numpy as np
+import pytest
+
+from openfs_ja.data import MotionDataset
+from openfs_ja.data.adapters import CachedLandmarkAdapter
+from openfs_ja.preprocessing import (
+    ClipSource,
+    HandDetection,
+    LandmarkCache,
+    extract_clip,
+    extract_to_cache,
+    fill_missing,
+    mirror_x,
+    to_pixel_coords,
+)
+from openfs_ja.tokenizer import Tokenizer
+
+
+class FakeExtractor:
+    """Detects a hand in every frame whose mean intensity is > 0; handedness from frame[0,0,0]."""
+
+    name = "fake"
+
+    def __init__(self):
+        self.calls = 0
+
+    def __call__(self, frame):
+        self.calls += 1
+        if frame.mean() == 0:
+            return []
+        rng = np.random.default_rng(int(frame.mean()))
+        lm = rng.uniform(size=(21, 3)).astype(np.float32)
+        return [
+            HandDetection(lm, lm * 0.1, int(frame[0, 0, 0] > 100), 0.9),
+            HandDetection(lm + 5, lm, 0, 0.1),  # lower score: must be ignored
+        ]
+
+    def close(self):
+        pass
+
+
+def frames_of(values, hand_marker=0):
+    def reader(_path):
+        for i, v in enumerate(values):
+            f = np.full((4, 4, 3), v, np.uint8)
+            f[0, 0, 0] = hand_marker if v else 0
+            yield f, i * 33.3
+
+    return reader
+
+
+def test_extract_clip_keeps_best_hand_and_marks_missing():
+    clip = extract_clip(frames_of([10, 0, 12])("x"), FakeExtractor())
+    assert clip.image_landmarks.shape == (3, 21, 3)
+    assert clip.detected.tolist() == [True, False, True]
+    assert np.isnan(clip.image_landmarks[1]).all() and clip.handedness[1] == -1
+    assert clip.image_landmarks[0].max() <= 1  # not the +5 decoy
+
+
+def test_fill_missing():
+    lm = np.zeros((5, 2, 3), np.float32)
+    lm[1], lm[3] = 1.0, 3.0
+    lm[[0, 2, 4]] = np.nan
+    out, ok = fill_missing(lm, np.array([0, 1, 0, 1, 0], bool))
+    assert ok and np.isfinite(out).all()
+    assert out[2, 0, 0] == pytest.approx(2.0) and out[0, 0, 0] == 1.0 and out[4, 0, 0] == 3.0
+    assert not fill_missing(lm, np.zeros(5, bool))[1]
+    assert not fill_missing(lm, np.array([1, 0, 0, 0, 1], bool), max_gap=2)[1]
+
+
+def test_coordinate_helpers():
+    lm = np.array([[[0.25, 0.5, 0.1]]], np.float32)
+    np.testing.assert_allclose(to_pixel_coords(lm, 100, 50), [[[25, 25, 10]]])
+    np.testing.assert_allclose(mirror_x(lm)[..., 0], 0.75)
+    assert lm[0, 0, 0] == 0.25  # input untouched
+
+
+def sources(n=3):
+    return [ClipSource(f"c{i}", f"p{i}", "ab", group=f"s{i % 2}", split="train") for i in range(n)]
+
+
+def test_cache_is_resumable_and_skips_done(tmp_path):
+    cache = LandmarkCache(tmp_path)
+    ext = FakeExtractor()
+    first = extract_to_cache(sources(2), ext, cache, frames_of([5, 6, 7]))
+    assert first == {"done": 2, "skipped": 0, "failed": 0}
+    calls = ext.calls
+    again = extract_to_cache(sources(3), ext, cache, frames_of([5, 6, 7]))
+    assert again == {"done": 1, "skipped": 2, "failed": 0}
+    assert ext.calls == calls + 3  # only the new clip was processed
+    assert len(cache.records()) == 3
+
+
+def test_cache_survives_interrupted_write_and_bad_clips(tmp_path):
+    cache = LandmarkCache(tmp_path)
+    (tmp_path / "clips" / "c0.npz").write_bytes(b"garbage")  # torn file, no manifest line
+
+    def reader(path):
+        if path == "p1":
+            raise OSError("cannot open")
+        yield from frames_of([5, 6])(path)
+
+    counts = extract_to_cache(sources(2), FakeExtractor(), cache, reader)
+    assert counts == {"done": 1, "skipped": 0, "failed": 1}
+    assert cache.load("c0").detected.all()
+    fail = json.loads((tmp_path / "failures.jsonl").read_text().splitlines()[0])
+    assert fail["id"] == "c1" and "cannot open" in fail["error"]
+
+
+def test_cache_rejects_unsafe_ids(tmp_path):
+    with pytest.raises(ValueError):
+        LandmarkCache(tmp_path).clip_path("../evil")
+
+
+def test_raw_arrays_are_kept_without_pickle(tmp_path):
+    cache = LandmarkCache(tmp_path)
+    extract_to_cache(sources(1), FakeExtractor(), cache, frames_of([5, 0, 7]))
+    with np.load(tmp_path / "clips" / "c0.npz", allow_pickle=False) as z:
+        assert {"image_landmarks", "world_landmarks", "handedness", "score", "detected",
+                "timestamps_ms"} <= set(z.files)  # fmt: skip
+        assert np.isnan(z["image_landmarks"][1]).all()  # un-normalised, gaps preserved
+
+
+def test_cached_adapter_feeds_dataset(tmp_path):
+    cache = LandmarkCache(tmp_path)
+    srcs = sources(3)
+    srcs[2].split = "val"
+    extract_to_cache(srcs, FakeExtractor(), cache, frames_of([5, 0, 7, 9], hand_marker=200))
+    ad = CachedLandmarkAdapter(tmp_path, split="train")
+    assert len(ad) == 2 and ad.groups == ["s0", "s1"]
+    s = ad[0]
+    assert np.isfinite(s.poses).all() and s.poses.shape == (4, 21, 3)
+    # detector label is RIGHT; for un-mirrored footage MediaPipe's labels are swapped -> left hand
+    assert s.is_left is True
+    assert CachedLandmarkAdapter(tmp_path, mirrored_input=True)[0].is_left is False
+    assert CachedLandmarkAdapter(tmp_path, hand="right")[0].is_left is False
+    ds = MotionDataset(ad, Tokenizer(["$", "a", "b"]))
+    assert ds[0]["frame_label"].tolist() == [1, 1, 2, 2]
+    assert CachedLandmarkAdapter(tmp_path, min_detected_ratio=0.9).records == []
+    with pytest.raises(ValueError):
+        CachedLandmarkAdapter(tmp_path, hand="both")
