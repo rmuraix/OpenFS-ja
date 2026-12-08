@@ -1,6 +1,7 @@
 """Train the generator (Hydra). See configs/train.yaml."""
 
 import logging
+from typing import Any
 
 import hydra
 from omegaconf import DictConfig, OmegaConf
@@ -15,9 +16,16 @@ from openfs_ja.training import TrainConfig, Trainer, seed_everything
 log = logging.getLogger("train")
 
 
+def to_dict(node: Any, resolve: bool = False) -> dict[str, Any]:
+    """``OmegaConf.to_container`` for a mapping node, typed as a ``dict``."""
+    out = OmegaConf.to_container(node, resolve=resolve)
+    assert isinstance(out, dict)
+    return out  # ty: ignore[invalid-explicit-return]
+
+
 def build_adapters(data: DictConfig, tok: Tokenizer):
     if data.adapter == "cached":
-        kw = OmegaConf.to_container(data.cached)
+        kw = to_dict(data.cached)
         make = lambda split: CachedLandmarkAdapter(data.root, split=split, tokenizer=tok, **kw)  # noqa: E731
         return make("train"), make("val")
     if data.adapter == "chicago_npz":
@@ -29,13 +37,13 @@ def build_adapters(data: DictConfig, tok: Tokenizer):
 def main(cfg: DictConfig) -> None:
     log.info("\n%s", OmegaConf.to_yaml(cfg))
     tok = getattr(Tokenizer, cfg.tokenizer.preset)()
-    model_dict = OmegaConf.to_container(cfg.model, resolve=True)
+    model_dict = to_dict(cfg.model, resolve=True)
     # null entries mean "take from the data (if available) else the ModelConfig default"
     model_dict["preprocessing"] = {
         k: v for k, v in model_dict["preprocessing"].items() if v is not None
     }
     model_cfg = ModelConfig.from_dict(model_dict)
-    train_cfg = TrainConfig(**OmegaConf.to_container(cfg.train, resolve=True))
+    train_cfg = TrainConfig(**to_dict(cfg.train, resolve=True))
 
     seed_everything(train_cfg.seed, train_cfg.deterministic)
     train_ad, val_ad = build_adapters(cfg.data, tok)
@@ -49,7 +57,7 @@ def main(cfg: DictConfig) -> None:
     dims = 2 if cfg.data.representation == "2d" else 3
     model_cfg.generator.pose_dim = model_cfg.preprocessing.num_joints * dims
     log.info("preprocessing config: %s", model_cfg.preprocessing)
-    aug = AugmentConfig(**OmegaConf.to_container(cfg.data.augment))
+    aug = AugmentConfig(**to_dict(cfg.data.augment))
     train_set = MotionDataset(train_ad, tok, cfg.data.representation, aug)
     val_set = MotionDataset(val_ad, tok, cfg.data.representation) if len(val_ad) else None
     log.info("train clips: %d, val clips: %d", len(train_set), len(val_set or []))

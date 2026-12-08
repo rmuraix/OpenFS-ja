@@ -81,9 +81,9 @@ def render_frame(landmarks: np.ndarray, label: str | None = None, size: int = 25
         font = _cjk_font()
         if font or label.isascii():
             kwargs = {"fontfamily": font} if font else {}
-            ax.text(0.03, 0.03, label, transform=ax.transAxes, fontsize=14, **kwargs)
+            ax.text(0.03, 0.03, label, transform=ax.transAxes, fontsize=14, **kwargs)  # ty: ignore[invalid-argument-type]
     fig.canvas.draw()
-    image = np.asarray(fig.canvas.buffer_rgba())[..., :3].copy()
+    image = np.asarray(fig.canvas.buffer_rgba())[..., :3].copy()  # ty: ignore[missing-attribute]
     plt.close(fig)
     return image
 
@@ -114,7 +114,7 @@ def save_animation(
     path.parent.mkdir(parents=True, exist_ok=True)
     frames = render_sequence(landmarks, labels, size)
     if path.suffix.lower() == ".gif":
-        imageio.mimsave(path, frames, duration=1000 / fps, loop=0)
+        imageio.mimsave(path, frames, duration=1000 / fps, loop=0)  # ty: ignore[no-matching-overload]
     else:
-        imageio.mimsave(path, frames, fps=fps)
+        imageio.mimsave(path, frames, fps=fps)  # ty: ignore[no-matching-overload]
     return path
