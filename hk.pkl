@@ -4,9 +4,9 @@ import "package://github.com/jdx/hk/releases/download/v2.16.0/hk@2.16.0#/Builtin
 local linters = new Mapping<String, Step> {
     ["ruff"] = Builtins.ruff
     ["ruff_format"] = Builtins.ruff_format
-    ["ty"] {
-        glob = List("**/*.py")
-        check = "uv run --no-sync ty check"
+    ["ty"] = (Builtins.ty) {
+        // --force-exclude keeps [tool.ty.src] exclude effective for explicitly passed files
+        check = "ty check --force-exclude {{ files }}"
     }
     ["uv_lock"] {
         glob = List("pyproject.toml", "uv.lock")
@@ -15,7 +15,9 @@ local linters = new Mapping<String, Step> {
     ["newlines"] = Builtins.newlines
     ["trailing_whitespace"] = Builtins.trailing_whitespace
     ["check_merge_conflict"] = Builtins.check_merge_conflict
-    ["check_added_large_files"] = Builtins.check_added_large_files
+    ["check_added_large_files"] = (Builtins.check_added_large_files) {
+        exclude = List("uv.lock")
+    }
 }
 
 hooks {
@@ -29,7 +31,7 @@ hooks {
             ["ruff"] = Builtins.ruff
             ["ty"] = linters["ty"]
             ["pytest"] {
-                check = "uv run --no-sync pytest"
+                check = "pytest"
             }
         }
     }
