@@ -1,0 +1,28 @@
+[tools]
+uv = "0.13.13"
+hk = "2.16.0"
+pkl = "latest" # required by hk to evaluate hk.pkl
+
+[tasks.sync]
+description = "Install dependencies (incl. ty via the dev group)"
+run = "uv sync --locked --extra cpu --extra train --extra viz"
+
+[tasks.lint]
+description = "ruff check + format check"
+run = ["uv run --no-sync ruff check .", "uv run --no-sync ruff format --check ."]
+
+[tasks.typecheck]
+description = "Type check with ty"
+run = "uv run --no-sync ty check"
+
+[tasks.test]
+description = "Run pytest"
+run = "uv run --no-sync pytest"
+
+[tasks.ci]
+description = "Everything CI runs"
+depends = ["lint", "typecheck", "test"]
+
+[tasks.hooks]
+description = "Install git hooks via hk"
+run = "hk install"
