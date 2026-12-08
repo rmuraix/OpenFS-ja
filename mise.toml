@@ -1,0 +1,28 @@
+[tools]
+uv = "0.13.13"
+hk = "2.16.0"
+pkl = "latest" # required by hk to evaluate hk.pkl
+
+[env]
+# put the uv-managed .venv on PATH so hk steps can call ruff / ty / pytest directly
+_.python.venv = { path = ".venv" }
+
+[tasks.sync]
+description = "Install dependencies (incl. ty via the dev group)"
+run = "uv sync --locked --extra cpu --extra train --extra viz"
+
+[tasks.check]
+description = "Run every hk check on all files (ruff, ruff format, ty, ...)"
+run = "hk check --all"
+
+[tasks.test]
+description = "Run pytest"
+run = "pytest"
+
+[tasks.ci]
+description = "Everything CI runs"
+depends = ["check", "test"]
+
+[tasks.hooks]
+description = "Install git hooks via hk"
+run = "hk install"
