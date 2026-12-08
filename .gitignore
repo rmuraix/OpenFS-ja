@@ -1,0 +1,27 @@
+# runs / artifacts
+/outputs/
+/outputs_save/
+/multirun/
+/runs/
+/data/
+/demo/
+*.pth
+*.pt
+!tests/baseline/baseline.pt
+*.safetensors
+*.mp4
+*.avi
+
+# python
+__pycache__/
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+
+# misc
+.cache/
+.vscode/
+.DS_Store

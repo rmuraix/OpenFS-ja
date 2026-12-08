@@ -1,0 +1,35 @@
+# Train the generator. Override from the CLI, e.g.:
+#   python scripts/train.py data.root=cache/ubmoji train.out_dir=runs/ja train.device=cuda
+defaults:
+  - data: ubmoji
+  - _self_
+  - override hydra/job_logging: stdout
+
+tokenizer:
+  preset: japanese  # japanese (ub-MOJI classes) | english (upstream ChicagoFSWild)
+
+model:  # -> openfs_ja.ModelConfig (config.json); generator.pose_dim is derived from data.representation
+  generator: {d_model: 256, nhead: 4, num_layers: 8, dim_feedforward: 1024, dropout: 0.1, activation: gelu}
+  diffusion: {beta_1: 1.0e-4, beta_T: 0.02, T: 1000, schedule_name: cosine, sampling_name: ddim, eta: 0.0, ddim_steps: 50}
+  # null = measured from the data (median), falling back to 15 fps / 8 frames per letter
+  preprocessing: {fps: null, frames_per_char: null}
+
+train:  # -> openfs_ja.training.TrainConfig
+  epochs: 1000
+  batch_size: 20
+  learning_rate: 1.0e-4
+  lr_step_size: 10000
+  lr_gamma: 0.1
+  num_workers: 4
+  seed: 0
+  device: auto
+  amp: false
+  eval_every: 100
+  log_every: 100
+  out_dir: runs/default
+  deterministic: false
+
+hydra:
+  output_subdir: null
+  run: {dir: .}
+  job: {chdir: false}

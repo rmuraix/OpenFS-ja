@@ -1,0 +1,30 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite OpenFS and ub-MOJI."
+title: "OpenFS-ja"
+type: software
+authors:
+  - name: "OpenFS-ja contributors"
+license: "LicenseRef-OpenFS-Non-Commercial"
+repository-code: "https://github.com/rmuraix/OpenFS-ja"
+references:
+  # Author list: first/co/corresponding authors named in the OpenFS README; complete from the paper.
+  - type: article
+    title: "OpenFS: Multi-Hand-Capable Fingerspelling Recognition with Implicit Signing-Hand Detection and Frame-Wise Letter-Conditioned Synthesis"
+    authors:
+      - {family-names: Cha, given-names: Junuk}
+      - {family-names: Kim, given-names: Jihyeon}
+      - {family-names: Park, given-names: Han-Mu}
+    year: 2026
+    journal: "CVPR 2026"
+    url: "https://arxiv.org/abs/2602.22949"
+    notes: "Code: https://github.com/AIRC-KETI/OpenFS"
+  - type: dataset
+    title: "ub-MOJI"
+    authors:
+      - {family-names: Kondo, given-names: Tamon}
+      - {family-names: Murai, given-names: Ryota}
+      - {family-names: Tsuta, given-names: Naoto}
+      - {family-names: Kang, given-names: Yousun}
+    year: 2025
+    publisher: {name: "Hugging Face"}
+    url: "https://huggingface.co/datasets/kanglabs/ub-MOJI"

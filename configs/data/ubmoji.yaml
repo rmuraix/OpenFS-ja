@@ -1,0 +1,6 @@
+# Landmark cache produced by scripts/preprocess_ubmoji.py (raw landmarks + segments).
+adapter: cached
+root: cache/ubmoji
+representation: 3d
+cached: {landmark: image, min_detected_ratio: 0.5, max_gap: 5, hand: auto, mirrored_input: false}
+augment: {resample_prob: 0.8, resample_range: [0.5, 1.5], affine_prob: 0.0, reverse_prob: 0.0}

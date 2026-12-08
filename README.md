@@ -1,9 +1,82 @@
-#
+# OpenFS-ja
 
-## About
+Japanese fingerspelling (指文字) motion generation, built on
+[OpenFS](https://github.com/AIRC-KETI/OpenFS) (CVPR 2026). Text in, hand-landmark time series out.
+Trained with [ub-MOJI](https://huggingface.co/datasets/kanglabs/ub-MOJI).
 
-## Usage
+> **Status:** refactoring done, no Japanese model trained yet. No weights or derived data are
+> published; see [License](#license).
 
-## Contributing
+## Install
 
-Your contribution is always welcome. Please read [Contributing Guide](https://github.com/rmuraix/.github/blob/main/.github/CONTRIBUTING.md).
+```bash
+uv sync --extra cpu          # or --extra cu124 for CUDA 12.4; dev tools are included by default
+uv sync --extra cpu --extra train --extra viz   # more extras: preprocess, demo
+```
+
+Run commands with `uv run ...` (e.g. `uv run python scripts/train.py`). Without uv,
+`pip install -e ".[train]"` works after installing the PyTorch build you want.
+
+Inference needs only the core install (`torch`, `numpy`, `safetensors`, `huggingface_hub`).
+
+## Generate
+
+```python
+from openfs_ja import FingerspellingPipeline
+
+pipe = FingerspellingPipeline.from_pretrained("path/or/username/OpenFS-ja")  # local dir or Hub
+motion = pipe("こんにちは", seed=0, frames_per_char=8, ddim_steps=50)
+motion.landmarks  # (T, 21, 3) float32, xy in [-0.5, 0.5]
+```
+
+Invalid input (empty, characters outside the vocabulary, too long) raises `ValueError`.
+Rendering is separate: `openfs_ja.visualization` (`examples/generate.py`, `examples/app.py`).
+
+## Train on ub-MOJI
+
+```bash
+# 1. Obtain ub-MOJI yourself (gated, non-commercial) and extract landmarks (resumable)
+uv sync --extra cpu --extra train --extra preprocess
+uv run python scripts/preprocess_ubmoji.py --root /path/to/ub-MOJI --out cache/ubmoji
+# 2. Train (Hydra; CPU/CUDA, optional AMP, resumes from runs/<name>/last.pt)
+uv run python scripts/train.py data.root=cache/ubmoji train.out_dir=runs/ja train.device=cuda train.amp=true
+```
+
+Output `runs/ja/best/` is a ready-to-load model directory.
+
+ub-MOJI notes:
+
+- Vocabulary is the 72 kana classes (`Tokenizer.japanese()`); small kana are rejected.
+- Training uses `continuous/` with per-letter segments as frame labels. `isolated/` is cut
+  from `continuous/`: never mix them across splits. Splits are by participant.
+- MediaPipe handedness assumes mirrored input; set `data.cached.mirrored_input` accordingly.
+- Landmarks are cached raw; per-frame normalisation (which drops hand position/size) is applied
+  at load time, so alternatives can be tried. `preprocessing.fps` defaults to 15 (upstream demo).
+
+## Model directory format
+
+`config.json`, `model.safetensors`, `tokenizer_config.json`, `vocabulary.json`, `README.md`.
+Upstream English checkpoints convert with `scripts/convert_legacy_checkpoint.py`.
+
+## Development
+
+```bash
+uv run ruff check . && uv run ruff format --check . && uv run pytest
+```
+
+Tests run on CPU without datasets. `tests/baseline/baseline.pt` holds outputs of the original
+OpenFS code (upstream commit `0d6fa3f`); the refactored models must reproduce them.
+To reproduce the paper (recognizer, frame classifier, Chicago/FSBoard pipelines), use the
+original repository.
+
+## License
+
+Derived from OpenFS, released under the **OpenFS Non-Commercial Research License**
+([LICENSE](LICENSE)): non-commercial research and education only; the copyright notice and
+attribution must be retained. ub-MOJI has its own terms (academic research only, no
+redistribution). Do not publish weights, landmark caches or generated data trained on it until
+you have confirmed that its terms allow it.
+
+## Citation
+
+See [CITATION.cff](CITATION.cff). Please cite OpenFS and ub-MOJI.
