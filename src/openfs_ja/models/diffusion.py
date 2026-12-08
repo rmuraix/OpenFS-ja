@@ -44,6 +44,12 @@ class Diffusion(nn.Module):
     optional addition that makes sampling reproducible without touching global RNG state.
     """
 
+    betas: torch.Tensor
+    alphas: torch.Tensor
+    alpha_bars: torch.Tensor
+    alpha_prev_bars: torch.Tensor
+    posterior_log_variance_clipped: torch.Tensor
+
     def __init__(
         self,
         beta_1: float = 1e-4,

@@ -78,3 +78,16 @@ filterwarnings = ["ignore:The PyTorch API of nested tensors:UserWarning"]
 
 [tool.ty.src]
 exclude = ["src/openfs_ja/recognition/transformer.py", "tests/baseline/make_baseline.py"]  # vendored / needs upstream checkout
+
+[tool.ty.analysis]
+# Optional extras (preprocess/demo/viz/train) that CI does not install.
+allowed-unresolved-imports = ["gradio", "hydra", "hydra.*", "omegaconf", "tomli", "mediapipe", "mediapipe.*", "cv2", "matplotlib", "matplotlib.*", "imageio", "imageio.*"]
+
+[[tool.ty.overrides]]
+# Tests pass duck-typed fakes where Protocols/concrete types are declared.
+include = ["tests/**"]
+
+[tool.ty.overrides.rules]
+invalid-argument-type = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"

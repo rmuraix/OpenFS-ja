@@ -69,7 +69,7 @@ class MotionDataset(Dataset):
         label = np.asarray(label)
 
         aug = self.augment
-        rng = self._get_rng() if aug is not None else None
+        rng = self._get_rng() if aug is not None else np.random.default_rng()
         if aug and aug.reverse_prob and rng.random() < aug.reverse_prob:
             poses, label, word = poses[::-1], label[::-1], word[::-1]
         poses = prepare_poses(poses, s.is_left)

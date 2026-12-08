@@ -40,12 +40,13 @@ class ChicagoNpzAdapter:
             labels = data["frame_label"][keep]
         else:
             labels = None
-        self.frame_label = labels
+        self.frame_label: np.ndarray | None = labels
         self._index = list(range(len(keep)))
         if tokenizer is not None and labels is not None:
             self._index = [i for i in self._index if self._labels_match_word(i, tokenizer)]
 
     def _labels_match_word(self, i: int, tok: Tokenizer) -> bool:
+        assert self.frame_label is not None
         label = np.asarray(self.frame_label[i])
         seen = label[label != -1]
         ordered = seen[np.sort(np.unique(seen, return_index=True)[1])]
