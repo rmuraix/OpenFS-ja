@@ -102,6 +102,38 @@ def load_pretrained(
     return model.to(device).eval(), tokenizer, config
 
 
+def init_from_pretrained(
+    model: EncoderTransformer, tokenizer: Tokenizer, path_or_repo: str | Path
+) -> list[str]:
+    """Initialise ``model`` for fine-tuning from a pretrained model, possibly of another language.
+
+    Every tensor except the character embedding is copied. Embedding rows are copied for
+    characters both vocabularies have (plus BOS and PAD); the rest keep their fresh values.
+    Returns the shared characters. Raises ``ValueError`` if the architectures differ.
+    """
+    source, source_tok, _ = load_pretrained(path_or_repo)
+    embedding = "char_embedding.weight"
+    state, target = source.state_dict(), model.state_dict()
+    differing = sorted(
+        set(state) ^ set(target)
+        | {
+            k
+            for k in set(state) & set(target)
+            if k != embedding and state[k].shape != target[k].shape
+        }
+    )
+    if differing or state[embedding].shape[1] != target[embedding].shape[1]:
+        raise ValueError(f"architecture differs from {path_or_repo}: {differing or [embedding]}")
+    shared = [c for c in tokenizer.chars if c in source_tok.char_to_id]
+    rows = target[embedding].clone()
+    for c in shared:
+        rows[tokenizer.char_to_id[c]] = state[embedding][source_tok.char_to_id[c]]
+    rows[tokenizer.bos_id] = state[embedding][source_tok.bos_id]
+    rows[tokenizer.pad_id] = state[embedding][source_tok.pad_id]
+    model.load_state_dict({**state, embedding: rows})
+    return shared
+
+
 def convert_legacy_checkpoint(
     pth_path: str | Path,
     out_dir: str | Path,

@@ -5,7 +5,7 @@ from __future__ import annotations
 import torch
 from torch import nn
 
-from .masks import get_batch_attention_mask
+from .masks import get_batch_attention_mask, get_local_attention_mask
 from .positional import positional_encoding_from_idx
 
 
@@ -19,6 +19,10 @@ class EncoderTransformer(nn.Module):
         char_size: Padding id of the label embedding; also the embedding table size minus one.
             Equals ``len(vocab) + 1`` (see ``Tokenizer.pad_id``).
         pose_dim: Flattened pose size per frame (``21 joints * 3``).
+        attention_window: If set, each layer attends only to frames at most this many positions
+            away (and to the time token), so an output frame depends on labels and poses within
+            ``num_layers * attention_window`` frames. ``None`` is full attention (upstream).
+            Adds no parameters.
     """
 
     def __init__(
@@ -31,8 +35,12 @@ class EncoderTransformer(nn.Module):
         dim_feedforward: int = 2048,
         dropout: float = 0.1,
         activation: str = "relu",
+        attention_window: int | None = None,
     ) -> None:
         super().__init__()
+        if attention_window is not None and attention_window < 1:
+            raise ValueError("attention_window must be a positive integer or None")
+        self.attention_window = attention_window
         self.char_size = char_size
         self.pose_dim = pose_dim
         self.d_model = d_model
@@ -81,6 +89,9 @@ class EncoderTransformer(nn.Module):
 
         pad_mask = get_batch_attention_mask(frame_label, self.char_size)
         pad_mask = torch.cat([torch.zeros(B, 1, device=device), pad_mask], dim=1)
-        encoded = self.encoder(src, src_key_padding_mask=pad_mask)
+        attn_mask = None
+        if self.attention_window is not None:
+            attn_mask = get_local_attention_mask(L, self.attention_window, device=device)
+        encoded = self.encoder(src, mask=attn_mask, src_key_padding_mask=pad_mask)
         x0_pred = self.encoder_head(encoded)[:, 1:].reshape(B, L, J, D)
         return {"output": x0_pred, "encoded_features": encoded}

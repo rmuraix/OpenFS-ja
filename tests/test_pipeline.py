@@ -116,3 +116,17 @@ def test_typo_in_local_path_is_a_file_error():
     for p in ("runs/ja/best", "./x", "/nonexistent/model"):
         with pytest.raises(FileNotFoundError):
             FingerspellingPipeline.from_pretrained(p)
+
+
+def test_pipeline_blank_frames(saved):
+    pipe = FingerspellingPipeline.from_pretrained(saved, device="cpu")
+    assert pipe.config.preprocessing.blank_frames == 0  # default: no blanks, as before
+    motion = pipe("あい", seed=0, frames_per_char=2, blank_frames=1)
+    assert motion.frame_labels == [0, 1, 1, 0, 2, 2] and motion.landmarks.shape[0] == 6
+    assert pipe("あい", frames_per_char=[1, 2], blank_frames=1).frame_labels == [0, 1, 0, 2, 2]
+    pipe.config.preprocessing.blank_frames = 2  # stored default is used when not given
+    assert pipe("あ", frames_per_char=1).frame_labels == [0, 0, 1]
+    assert pipe("あ", frames_per_char=1, blank_frames=0).frame_labels == [1]
+    for kwargs in ({"blank_frames": -1}, {"frames_per_char": [1]}):
+        with pytest.raises(ValueError):
+            pipe("あい", **kwargs)

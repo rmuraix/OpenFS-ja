@@ -25,7 +25,7 @@ Inference needs only the core install (`torch`, `numpy`, `safetensors`, `hugging
 from openfs_ja import FingerspellingPipeline
 
 pipe = FingerspellingPipeline.from_pretrained("path/or/username/OpenFS-ja")  # local dir or Hub
-motion = pipe("こんにちは", seed=0, frames_per_char=8, ddim_steps=50)
+motion = pipe("こんにちは", seed=0, ddim_steps=50)  # durations default to the model's config
 motion.landmarks  # (T, 21, 3) float32, xy in [-0.5, 0.5]
 ```
 
@@ -43,6 +43,24 @@ uv run python scripts/train.py data.root=cache/ubmoji train.out_dir=runs/ja trai
 ```
 
 Output `runs/ja/best/` is a ready-to-load model directory.
+
+To fine-tune from the upstream English generator, convert its checkpoint and pass it as
+`init_from`. All weights but the character embedding are reused. Upstream demos use 8 frames per
+letter, so resample ub-MOJI (mostly 60 fps) to a similar scale and limit attention (see below):
+
+```bash
+uv run python scripts/convert_legacy_checkpoint.py best_model.pth pretrained/english
+uv run python scripts/train.py data.root=cache/ubmoji init_from=pretrained/english \
+  data.cached.target_fps=15 model.generator.attention_window=1 \
+  train.out_dir=runs/ja-ft train.device=cuda train.amp=true
+```
+
+`model.generator.attention_window=N` limits each layer to `N` frames on each side (the model then
+sees `num_layers * N` frames each way), to keep it from relying on whole memorised words. ub-MOJI
+contains few distinct texts, so full attention generalises poorly to new ones.
+
+Training measures the typical letter duration and the gap between letters and stores both in
+`config.json`; the pipeline inserts that blank before each letter (`blank_frames=0` disables it).
 
 ub-MOJI notes:
 
