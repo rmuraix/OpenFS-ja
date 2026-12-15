@@ -11,7 +11,7 @@ from openfs_ja.data.adapters.ubmoji import (
     load_participants,
     parse_video_id,
 )
-from openfs_ja.preprocessing import HandDetection, LandmarkCache, extract_to_cache
+from openfs_ja.preprocessing import ClipSource, HandDetection, LandmarkCache, extract_to_cache
 from openfs_ja.tokenizer import JAPANESE_CHARS, Tokenizer
 
 CLASSES = "index,class,hiragana\n0,a,あ\n1,ka,か\n2,ma,ま\n3,ga,が\n4,long,ー\n"
@@ -108,3 +108,42 @@ def test_participant_split_has_no_leakage():
     splits = split_by_group(groups, (0.7, 0.15, 0.15), seed=0)
     assert_no_overlap(groups, splits)
     assert all(len(v) > 0 for v in splits.values())
+
+
+def test_target_fps_resamples_poses_labels_and_stats(tmp_path):
+    cache = LandmarkCache(tmp_path / "cache")
+    ramp = np.arange(13, dtype=np.float32)  # x == source frame index, 60 fps
+
+    class Ramp(Fake):
+        i = 0
+
+        def __call__(self, frame):
+            lm = np.full((21, 3), ramp[self.i], np.float32)
+            self.i += 1
+            return [HandDetection(lm, lm, 0, 0.9)]
+
+    src = ClipSource("c", "x", "あか", extra={"segments": [["あ", 0.0, 0.1], ["か", 0.1, 0.2]]})
+    frames = lambda _p: ((np.zeros((4, 4, 3), np.uint8), i * 1000 / 60) for i in range(13))  # noqa: E731
+    extract_to_cache([src], Ramp(), cache, frames)
+    tok = Tokenizer.japanese()
+
+    ad = CachedLandmarkAdapter(cache.root, tokenizer=tok, target_fps=15)
+    sample = ad[0]
+    a, ka = tok.char_to_id["あ"], tok.char_to_id["か"]
+    assert sample.poses.dtype == np.float32
+    np.testing.assert_allclose(sample.poses[:, 0, 0], [0, 4, 8, 12], atol=1e-4)
+    assert sample.frame_label.tolist() == [a, a, ka, 0]
+    assert ad.stats() == {"fps": 15.0, "frames_per_char": 2, "blank_frames": 0}
+    assert len(CachedLandmarkAdapter(cache.root, tokenizer=tok)[0].poses) == 13  # default
+    with pytest.raises(ValueError, match="target_fps"):
+        CachedLandmarkAdapter(cache.root, target_fps=0)
+
+
+def test_stats_measures_the_gap_between_letters(tmp_path):
+    cache = LandmarkCache(tmp_path / "cache")
+    segments = [["あ", 0.0, 0.2], ["か", 0.4, 0.6], ["ま", 0.9, 1.0]]  # gaps 0.2 s and 0.3 s
+    src = ClipSource("c", "x", "あかま", extra={"segments": segments})
+    frames = lambda _p: ((np.zeros((4, 4, 3), np.uint8), i * 100.0) for i in range(11))  # noqa: E731
+    extract_to_cache([src], Fake(), cache, frames)
+    assert CachedLandmarkAdapter(cache.root).stats()["blank_frames"] == 2  # median at 10 fps
+    assert CachedLandmarkAdapter(cache.root, target_fps=20).stats()["blank_frames"] == 5

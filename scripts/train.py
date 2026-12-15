@@ -6,7 +6,7 @@ from typing import Any
 import hydra
 from omegaconf import DictConfig, OmegaConf
 
-from openfs_ja.checkpoint import build_diffusion, build_generator
+from openfs_ja.checkpoint import build_diffusion, build_generator, init_from_pretrained
 from openfs_ja.configuration import ModelConfig
 from openfs_ja.data import AugmentConfig, MotionDataset
 from openfs_ja.data.adapters import CachedLandmarkAdapter, ChicagoNpzAdapter
@@ -62,8 +62,13 @@ def main(cfg: DictConfig) -> None:
     val_set = MotionDataset(val_ad, tok, cfg.data.representation) if len(val_ad) else None
     log.info("train clips: %d, val clips: %d", len(train_set), len(val_set or []))
 
+    model = build_generator(model_cfg, tok)
+    if cfg.init_from:  # a resumed run (out_dir/last.pt) overrides these weights
+        shared = init_from_pretrained(model, tok, cfg.init_from)
+        log.info("initialised from %s (shared characters: %s)", cfg.init_from, shared)
+
     Trainer(
-        build_generator(model_cfg, tok),
+        model,
         build_diffusion(model_cfg),
         tok,
         model_cfg,

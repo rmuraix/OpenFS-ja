@@ -167,4 +167,4 @@ def test_long_gaps_are_filtered_up_front_and_stats(tmp_path):
     ad = CachedLandmarkAdapter(tmp_path, max_gap=5)
     assert [r["id"] for r in ad.records] == ["ok"]  # dropped at init, never crashes training
     MotionDataset(ad, Tokenizer(["$", "a", "b"]))[0]
-    assert ad.stats() == {"fps": 100.0, "frames_per_char": 20}
+    assert ad.stats() == {"fps": 100.0, "frames_per_char": 20, "blank_frames": 0}

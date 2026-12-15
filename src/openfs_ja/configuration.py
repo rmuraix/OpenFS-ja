@@ -18,6 +18,7 @@ class GeneratorConfig:
     dim_feedforward: int = 1024
     dropout: float = 0.1
     activation: str = "gelu"
+    attention_window: int | None = None  # per-layer frames each side; None = full attention
 
 
 @dataclass
@@ -42,6 +43,7 @@ class PreprocessingConfig:
     mirror_left_hand: bool = True
     fps: float = 15.0
     frames_per_char: int = 8  # typical letter duration, used as the generation default
+    blank_frames: int = 0  # typical unlabelled gap, inserted before each letter when generating
 
 
 @dataclass

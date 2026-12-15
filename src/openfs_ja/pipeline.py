@@ -75,6 +75,7 @@ class FingerspellingPipeline:
         ddim_steps: int | None = None,
         max_chars: int = 64,
         progress: bool = False,
+        blank_frames: int | None = None,
     ) -> Motion:
         """Generate motion for ``text``.
 
@@ -85,6 +86,8 @@ class FingerspellingPipeline:
                 (default: ``config.preprocessing.frames_per_char``).
             ddim_steps: sampling steps (fewer = faster); defaults to the model config.
             max_chars: upper bound on input length.
+            blank_frames: unlabelled frames before each character, where the hand moves between
+                letters (default: ``config.preprocessing.blank_frames``; 0 disables).
         """
         tok = self.tokenizer
         norm = tok.validate(text)
@@ -92,7 +95,19 @@ class FingerspellingPipeline:
             raise ValueError(f"text has {len(norm)} characters; max_chars is {max_chars}")
         if frames_per_char is None:
             frames_per_char = self.config.preprocessing.frames_per_char
-        labels = tok.frame_labels(norm, frames_per_char)
+        if blank_frames is None:
+            blank_frames = self.config.preprocessing.blank_frames
+        if isinstance(blank_frames, bool) or not isinstance(blank_frames, int) or blank_frames < 0:
+            raise ValueError("blank_frames must be a non-negative integer")
+        if blank_frames:
+            if isinstance(frames_per_char, int):
+                frames_per_char = [frames_per_char] * len(norm)
+            if len(frames_per_char) != len(norm):
+                raise ValueError(f"expected {len(norm)} durations, got {len(frames_per_char)}")
+            durations = [d for letter in frames_per_char for d in (blank_frames, letter)]
+            labels = tok.frame_labels(norm, durations, blank_between=True)
+        else:
+            labels = tok.frame_labels(norm, frames_per_char)
         if len(labels) > MAX_FRAMES:
             raise ValueError(f"sequence would have {len(labels)} frames; maximum is {MAX_FRAMES}")
         if ddim_steps is not None and not 1 <= ddim_steps <= self.config.diffusion.T:

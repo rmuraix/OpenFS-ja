@@ -5,14 +5,18 @@ defaults:
   - _self_
   - override hydra/job_logging: stdout
 
+# Fine-tune from a model directory or Hub repo (e.g. a converted upstream English checkpoint).
+# Its generator architecture must match `model.generator`; the vocabulary may differ.
+init_from: null
+
 tokenizer:
   preset: japanese  # japanese (ub-MOJI classes) | english (upstream ChicagoFSWild)
 
 model:  # -> openfs_ja.ModelConfig (config.json); generator.pose_dim is derived from data.representation
-  generator: {d_model: 256, nhead: 4, num_layers: 8, dim_feedforward: 1024, dropout: 0.1, activation: gelu}
+  generator: {d_model: 256, nhead: 4, num_layers: 8, dim_feedforward: 1024, dropout: 0.1, activation: gelu, attention_window: null}
   diffusion: {beta_1: 1.0e-4, beta_T: 0.02, T: 1000, schedule_name: cosine, sampling_name: ddim, eta: 0.0, ddim_steps: 50}
-  # null = measured from the data (median), falling back to 15 fps / 8 frames per letter
-  preprocessing: {fps: null, frames_per_char: null}
+  # null = measured from the data (median), falling back to 15 fps / 8 frames per letter / no blank
+  preprocessing: {fps: null, frames_per_char: null, blank_frames: null}
 
 train:  # -> openfs_ja.training.TrainConfig
   epochs: 1000
