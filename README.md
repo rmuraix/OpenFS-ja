@@ -77,6 +77,29 @@ ub-MOJI notes:
 - Landmarks are cached raw; per-frame normalisation (which drops hand position/size) is applied
   at load time, so alternatives can be tried. `preprocessing.fps` defaults to 15 (upstream demo).
 
+## Evaluate with a recognizer
+
+Loss alone says little about whether generated motion reads as the intended letters. A
+recognizer (pose sequence -> letters) scores it, as in the paper. It is single-hand only: left
+hands are mirrored to right at load time, so handedness needs no handling beyond the cache's
+per-clip majority label. Upstream's two-hand input and signing-hand detection, and the
+frame classifier that cleans attention-derived frame labels, are not ported: ub-MOJI ships
+per-letter segments.
+
+```bash
+uv run python scripts/train_recognizer.py data.root=cache/ubmoji train.out_dir=runs/recognizer
+uv run python scripts/evaluate.py data.root=cache/ubmoji recognizer=runs/recognizer/best \
+  generator=runs/ja/best out=eval.json
+```
+
+`evaluate.py` reports letter accuracy with bootstrap intervals (by clip, and by signer, the
+honest one when generalising to new signers), overall and per signer, for real clips (the
+ceiling), the generator given each clip's letter timing, and the generator given only the text.
+Pass the same `data.cached.*` overrides used for training. `train.py recognizer=runs/recognizer/best`
+selects the best epoch by recognition accuracy instead of validation loss. Check the real-clip
+accuracy per signer first: a signer far below the rest points at a preprocessing problem
+(wrong hand, mirrored pose), not a model one.
+
 ## Model directory format
 
 `config.json`, `model.safetensors`, `tokenizer_config.json`, `vocabulary.json`, `README.md`.
@@ -90,8 +113,9 @@ uv run ruff check . && uv run ruff format --check . && uv run pytest
 
 Tests run on CPU without datasets. `tests/baseline/baseline.pt` holds outputs of the original
 OpenFS code (upstream commit `0d6fa3f`); the refactored models must reproduce them.
-To reproduce the paper (recognizer, frame classifier, Chicago/FSBoard pipelines), use the
-original repository.
+`tests/test_recognition.py` covers the recognizer against a synthetic alphabet. To reproduce the
+paper (two-hand recognizer, frame classifier, Chicago/FSBoard pipelines), use the original
+repository.
 
 ## License
 

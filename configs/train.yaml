@@ -9,6 +9,10 @@ defaults:
 # Its generator architecture must match `model.generator`; the vocabulary may differ.
 init_from: null
 
+# Recognizer directory (see scripts/train_recognizer.py). If set, the best epoch is the one with
+# the highest recognition accuracy on generated validation motion instead of the lowest loss.
+recognizer: null
+
 tokenizer:
   preset: japanese  # japanese (ub-MOJI classes) | english (upstream ChicagoFSWild)
 

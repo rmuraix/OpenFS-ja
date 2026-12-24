@@ -1,36 +1,20 @@
 """Train the generator (Hydra). See configs/train.yaml."""
 
 import logging
-from typing import Any
 
 import hydra
+from _common import build_adapter, to_dict
 from omegaconf import DictConfig, OmegaConf
 
 from openfs_ja.checkpoint import build_diffusion, build_generator, init_from_pretrained
 from openfs_ja.configuration import ModelConfig
 from openfs_ja.data import AugmentConfig, MotionDataset
-from openfs_ja.data.adapters import CachedLandmarkAdapter, ChicagoNpzAdapter
+from openfs_ja.evaluation import make_recognizer_evaluator
+from openfs_ja.recognition import load_recognizer
 from openfs_ja.tokenizer import Tokenizer
-from openfs_ja.training import TrainConfig, Trainer, seed_everything
+from openfs_ja.training import TrainConfig, Trainer, resolve_device, seed_everything
 
 log = logging.getLogger("train")
-
-
-def to_dict(node: Any, resolve: bool = False) -> dict[str, Any]:
-    """``OmegaConf.to_container`` for a mapping node, typed as a ``dict``."""
-    out = OmegaConf.to_container(node, resolve=resolve)
-    assert isinstance(out, dict)
-    return out  # ty: ignore[invalid-explicit-return]
-
-
-def build_adapters(data: DictConfig, tok: Tokenizer):
-    if data.adapter == "cached":
-        kw = to_dict(data.cached)
-        make = lambda split: CachedLandmarkAdapter(data.root, split=split, tokenizer=tok, **kw)  # noqa: E731
-        return make("train"), make("val")
-    if data.adapter == "chicago_npz":
-        return ChicagoNpzAdapter(data.train_path, tok), ChicagoNpzAdapter(data.val_path, tok)
-    raise ValueError(f"unknown data.adapter: {data.adapter!r}")
 
 
 @hydra.main(version_base=None, config_path="../configs", config_name="train")
@@ -46,7 +30,7 @@ def main(cfg: DictConfig) -> None:
     train_cfg = TrainConfig(**to_dict(cfg.train, resolve=True))
 
     seed_everything(train_cfg.seed, train_cfg.deterministic)
-    train_ad, val_ad = build_adapters(cfg.data, tok)
+    train_ad, val_ad = build_adapter(cfg.data, "train", tok), build_adapter(cfg.data, "val", tok)
     if len(train_ad) == 0:
         raise SystemExit("training split is empty; check data.root / preprocessing")
     stats = train_ad.stats() if hasattr(train_ad, "stats") else {}
@@ -67,6 +51,14 @@ def main(cfg: DictConfig) -> None:
         shared = init_from_pretrained(model, tok, cfg.init_from)
         log.info("initialised from %s (shared characters: %s)", cfg.init_from, shared)
 
+    evaluator = None
+    if cfg.recognizer:  # pick the best epoch by how well a recognizer reads the generated motion
+        device = resolve_device(train_cfg.device)
+        recognizer, rec_tok, _ = load_recognizer(cfg.recognizer, device)
+        if rec_tok.chars != tok.chars:
+            raise SystemExit("the recognizer's vocabulary differs from the generator's")
+        evaluator = make_recognizer_evaluator(recognizer, tok, device)
+
     Trainer(
         model,
         build_diffusion(model_cfg),
@@ -75,6 +67,7 @@ def main(cfg: DictConfig) -> None:
         train_set,
         val_set,
         train_cfg,
+        evaluator,
     ).fit()
 
 

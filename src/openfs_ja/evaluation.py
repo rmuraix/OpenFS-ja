@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
+from typing import TYPE_CHECKING
 
+import numpy as np
 import torch
 
 from .data.collate import POSE_PAD
-from .data.transforms import normalize_torch
 from .models import Diffusion, EncoderTransformer
 from .tokenizer import Tokenizer
+
+if TYPE_CHECKING:
+    from .recognition import Recognizer
 
 
 def _levenshtein_ops(s: Sequence, t: Sequence, costs=(1, 1, 1)) -> tuple[int, int, int, int]:
@@ -64,42 +68,117 @@ def compute_acc(
     return 100 * (n - d - s - i) / n, d, s, i, n
 
 
+def letter_accuracy_ci(
+    preds: Sequence[str],
+    truths: Sequence[str],
+    groups: Sequence[str] | None = None,
+    n_boot: int = 1000,
+    seed: int = 0,
+    level: float = 0.95,
+) -> tuple[float, float, float]:
+    """Letter accuracy with a bootstrap confidence interval: ``(acc, low, high)`` in percent.
+
+    Resamples clips, or whole ``groups`` (e.g. signers) when given. Clips of one signer are
+    correlated, so the group-level interval is the honest one when generalising to new signers.
+    """
+    counts = np.array([compute_acc([p], [t])[1:] for p, t in zip(preds, truths, strict=True)])
+    # columns: deletions, substitutions, insertions, reference length
+    if groups is None:
+        units = [[i] for i in range(len(counts))]
+    else:
+        by_group: dict[str, list[int]] = {}
+        for i, g in enumerate(groups):
+            by_group.setdefault(g, []).append(i)
+        units = list(by_group.values())
+    totals = np.array([counts[u].sum(axis=0) for u in units])
+
+    def acc(sel: np.ndarray) -> float:
+        d, s, i, n = sel.sum(axis=0)
+        return float(100 * (n - d - s - i) / n)
+
+    rng = np.random.default_rng(seed)
+    boots = [acc(totals[rng.integers(0, len(totals), len(totals))]) for _ in range(n_boot)]
+    lo, hi = np.percentile(boots, [50 * (1 - level), 50 * (1 + level)])
+    return acc(totals), float(lo), float(hi)
+
+
 @torch.no_grad()
-def recognition_accuracy(
+def recognition_predictions(
     model: EncoderTransformer,
     diffusion: Diffusion,
-    recognizer,
+    recognizer: Recognizer,
     batches: Iterable[dict],
     tokenizer: Tokenizer,
     device: torch.device | str,
-    max_len: int = 32,
     seed: int = 0,
-) -> dict[str, float]:
-    """Upstream's generation metric: a recognizer reads generated (and real) motion; returns the
-    accuracy of both. Batches come from ``collate_motion``. Requires a trained recognizer."""
+) -> dict[str, list[str]]:
+    """What a recognizer reads from generated and from real motion, per clip.
+
+    Batches come from ``collate_motion``; the generator is conditioned on the real frame
+    labels (letter timing). Returns ``{"truth", "generated", "real"}`` string lists.
+    """
     model.eval()
     recognizer.eval()
     gen = torch.Generator().manual_seed(seed)
-    preds, preds_real, truths = [], [], []
+    out: dict[str, list[str]] = {"truth": [], "generated": [], "real": []}
     for batch in batches:
         poses = batch["poses"].to(device)
         frame_idx = batch["frame_idx"].to(device)
         labels = tokenizer.to_model_labels(batch["frame_label"]).to(device)
+        sampled = diffusion.sampling(
+            model, labels, frame_idx, pose_dim=poses.shape[-1], generator=gen, progress=False
+        )
         pad = (poses == POSE_PAD).all(dim=-1).all(dim=-1)
-        rlh = torch.zeros_like(frame_idx)
+        sampled = sampled.masked_fill(pad[..., None, None], POSE_PAD)
+        out["generated"] += recognizer.read(sampled, frame_idx, tokenizer)
+        out["real"] += recognizer.read(poses, frame_idx, tokenizer)
+        out["truth"] += list(batch["word"])
+    return out
 
-        def read(p, pad=pad, rlh=rlh, frame_idx=frame_idx):
-            p = normalize_torch(p[..., :2], 0.5).masked_fill(pad[..., None, None], POSE_PAD)
-            ids = recognizer.generate(
-                p, rlh, frame_idx, max_len=max_len, bos_token_id=tokenizer.bos_id, eos_token_id=0
-            )["output_ids"]
-            return [tokenizer.decode(row[1:].tolist()) for row in ids]
 
-        sampled = diffusion.sampling(model, labels, frame_idx, generator=gen, progress=False)
-        preds += read(sampled)
-        preds_real += read(poses)
-        truths += list(batch["word"])
+def recognition_accuracy(*args, **kwargs) -> dict[str, float]:
+    """Upstream's generation metric: letter accuracy of a recognizer reading generated and real
+    motion. Same arguments as :func:`recognition_predictions`."""
+    out = recognition_predictions(*args, **kwargs)
     return {
-        "accuracy": compute_acc(preds, truths)[0],
-        "accuracy_real_motion": compute_acc(preds_real, truths)[0],
+        "accuracy": compute_acc(out["generated"], out["truth"])[0],
+        "accuracy_real_motion": compute_acc(out["real"], out["truth"])[0],
     }
+
+
+@torch.no_grad()
+def text_only_predictions(
+    pipeline,
+    recognizer: Recognizer,
+    words: Sequence[str],
+    seed: int = 0,
+    batch_size: int = 32,
+) -> list[str]:
+    """Generate each word from text alone (default letter timing, no real motion involved) and
+    let the recognizer read it. ``pipeline`` is a :class:`~openfs_ja.FingerspellingPipeline`."""
+    from .data.collate import FRAME_IDX_PAD, pad_sequences
+
+    device = next(recognizer.parameters()).device
+    preds: list[str] = []
+    for start in range(0, len(words), batch_size):
+        chunk = words[start : start + batch_size]
+        motions = [
+            pipeline(w, seed=seed + start + k).landmarks.astype("float32")
+            for k, w in enumerate(chunk)
+        ]
+        poses = pad_sequences(motions, POSE_PAD).to(device)
+        idx = pad_sequences([np.arange(len(m)) for m in motions], FRAME_IDX_PAD).to(device)
+        preds += recognizer.read(poses, idx, pipeline.tokenizer)
+    return preds
+
+
+def make_recognizer_evaluator(
+    recognizer: Recognizer, tokenizer: Tokenizer, device: torch.device | str
+):
+    """Adapt :func:`recognition_accuracy` to ``Trainer(evaluator=...)``, so the generator's best
+    checkpoint is the one a recognizer reads best rather than the one with the lowest loss."""
+
+    def evaluator(model, diffusion, loader):
+        return recognition_accuracy(model, diffusion, recognizer, loader, tokenizer, device)
+
+    return evaluator

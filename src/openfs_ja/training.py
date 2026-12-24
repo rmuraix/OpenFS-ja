@@ -61,28 +61,23 @@ def resolve_device(name: str) -> torch.device:
     return torch.device(name)
 
 
-class Trainer:
-    """Trains the generator with the x0-prediction diffusion loss.
+class BaseTrainer:
+    """Epoch loop shared by the generator and the recognizer.
+
+    Subclasses define :meth:`_loss` (one batch, differentiable), :meth:`_save_best` and
+    :meth:`_config_dict`, and may add validation metrics in :meth:`_extra_metrics`. If those
+    contain ``accuracy`` the best model maximises it, otherwise it minimises ``val_loss``.
 
     Files in ``out_dir``: ``last.pt`` (overwritten; resume state), ``best/`` (pretrained layout,
     updated when validation improves), ``metrics.jsonl``, ``train_config.json``.
-
-    Args:
-        evaluator: optional ``fn(model, diffusion, val_loader) -> {"accuracy": float, ...}``
-            (e.g. wrapping :func:`~openfs_ja.evaluation.recognition_accuracy`). If given, the best
-            model maximises ``accuracy``; otherwise it minimises the validation loss.
     """
 
     def __init__(
         self,
-        model: EncoderTransformer,
-        diffusion: Diffusion,
-        tokenizer: Tokenizer,
-        model_config: ModelConfig,
+        model: torch.nn.Module,
         train_set: Dataset,
         val_set: Dataset | None = None,
         config: TrainConfig | None = None,
-        evaluator: Callable | None = None,
     ) -> None:
         self.cfg = config or TrainConfig()
         self.device = resolve_device(self.cfg.device)
@@ -90,9 +85,7 @@ class Trainer:
         if self.cfg.amp and not self.use_amp:
             log.warning("amp requested but device is %s; running in fp32", self.device)
         self.model = model.to(self.device)
-        self.diffusion = diffusion.to(self.device)
-        self.tokenizer, self.model_config = tokenizer, model_config
-        self.train_set, self.val_set, self.evaluator = train_set, val_set, evaluator
+        self.train_set, self.val_set = train_set, val_set
         self.optimizer = torch.optim.Adam(self.model.parameters(), lr=self.cfg.learning_rate)
         self.scheduler = StepLR(
             self.optimizer, step_size=self.cfg.lr_step_size, gamma=self.cfg.lr_gamma
@@ -101,6 +94,19 @@ class Trainer:
         self.out = Path(self.cfg.out_dir)
         self.epoch = 0  # completed epochs
         self.best: float | None = None
+
+    # ------------------------------------------------------------------ hooks
+    def _loss(self, batch: dict) -> torch.Tensor:
+        raise NotImplementedError
+
+    def _save_best(self) -> None:
+        raise NotImplementedError
+
+    def _config_dict(self) -> dict:
+        return {"train": asdict(self.cfg)}
+
+    def _extra_metrics(self, loader: DataLoader) -> dict[str, float]:
+        return {}
 
     # ------------------------------------------------------------------ data
     def _loader(self, dataset: Dataset, train: bool) -> DataLoader:
@@ -115,21 +121,14 @@ class Trainer:
             drop_last=False,
         )
 
-    def _to_device(self, batch: dict):
-        poses = batch["poses"].to(self.device)
-        frame_idx = batch["frame_idx"].to(self.device)
-        labels = self.tokenizer.to_model_labels(batch["frame_label"]).to(self.device)
-        return poses, labels, frame_idx
-
     # ------------------------------------------------------------------ steps
     def _train_epoch(self) -> float:
         self.model.train()
         loader = self._loader(self.train_set, train=True)
         total, count, start = 0.0, 0, time.time()
         for i, batch in enumerate(loader, 1):
-            poses, labels, frame_idx = self._to_device(batch)
             with torch.autocast(self.device.type, enabled=self.use_amp):
-                loss = self.diffusion(self.model, poses, labels, frame_idx, get_losses=True)[1]
+                loss = self._loss(batch)
             self.optimizer.zero_grad(set_to_none=True)
             self.scaler.scale(loss).backward()
             if self.cfg.grad_clip:
@@ -137,7 +136,7 @@ class Trainer:
                 torch.nn.utils.clip_grad_norm_(self.model.parameters(), self.cfg.grad_clip)
             self.scaler.step(self.optimizer)
             self.scaler.update()
-            n = len(poses)
+            n = len(batch["poses"])
             total, count = total + loss.item() * n, count + n
             if i % self.cfg.log_every == 0 or i == len(loader):
                 log.info(
@@ -149,7 +148,7 @@ class Trainer:
 
     @torch.no_grad()
     def validate(self) -> dict[str, float]:
-        """Validation loss with fixed noise/timesteps, plus ``evaluator`` metrics if given."""
+        """Validation loss with fixed noise/timesteps, plus the subclass's extra metrics."""
         assert self.val_set is not None
         self.model.eval()
         loader = self._loader(self.val_set, train=False)
@@ -158,12 +157,11 @@ class Trainer:
         with torch.random.fork_rng(devices=devices):
             torch.manual_seed(self.cfg.seed)
             for batch in loader:
-                poses, labels, frame_idx = self._to_device(batch)
-                loss = self.diffusion(self.model, poses, labels, frame_idx, get_losses=True)[1]
-                total, count = total + loss.item() * len(poses), count + len(poses)
+                loss = self._loss(batch)
+                n = len(batch["poses"])
+                total, count = total + loss.item() * n, count + n
         metrics = {"val_loss": total / max(count, 1)}
-        if self.evaluator is not None:
-            metrics.update(self.evaluator(self.model, self.diffusion, loader))
+        metrics.update(self._extra_metrics(loader))
         return metrics
 
     # ------------------------------------------------------------------ persistence
@@ -212,8 +210,7 @@ class Trainer:
     def fit(self, resume: bool = True) -> None:
         self.out.mkdir(parents=True, exist_ok=True)
         (self.out / "train_config.json").write_text(
-            json.dumps({"train": asdict(self.cfg), "model": self.model_config.to_dict()}, indent=2),
-            encoding="utf-8",
+            json.dumps(self._config_dict(), indent=2), encoding="utf-8"
         )
         if resume:
             self.resume()
@@ -231,10 +228,50 @@ class Trainer:
                 log.info("epoch %d validation %s", self.epoch, metrics)
                 if self._is_better(metrics):
                     self.best = metrics.get("accuracy", metrics["val_loss"])
-                    save_pretrained(
-                        self.out / "best", self.model, self.tokenizer, self.model_config
-                    )
+                    self._save_best()
             self._log_metrics(record)
             self.save_last()
         if self.val_set is None:
-            save_pretrained(self.out / "best", self.model, self.tokenizer, self.model_config)
+            self._save_best()
+
+
+class Trainer(BaseTrainer):
+    """Trains the generator with the x0-prediction diffusion loss.
+
+    Args:
+        evaluator: optional ``fn(model, diffusion, val_loader) -> {"accuracy": float, ...}``
+            (e.g. wrapping :func:`~openfs_ja.evaluation.recognition_accuracy`). If given, the best
+            model maximises ``accuracy``; otherwise it minimises the validation loss.
+    """
+
+    def __init__(
+        self,
+        model: EncoderTransformer,
+        diffusion: Diffusion,
+        tokenizer: Tokenizer,
+        model_config: ModelConfig,
+        train_set: Dataset,
+        val_set: Dataset | None = None,
+        config: TrainConfig | None = None,
+        evaluator: Callable | None = None,
+    ) -> None:
+        super().__init__(model, train_set, val_set, config)
+        self.diffusion = diffusion.to(self.device)
+        self.tokenizer, self.model_config, self.evaluator = tokenizer, model_config, evaluator
+
+    def _loss(self, batch: dict) -> torch.Tensor:
+        poses = batch["poses"].to(self.device)
+        frame_idx = batch["frame_idx"].to(self.device)
+        labels = self.tokenizer.to_model_labels(batch["frame_label"]).to(self.device)
+        return self.diffusion(self.model, poses, labels, frame_idx, get_losses=True)[1]
+
+    def _extra_metrics(self, loader: DataLoader) -> dict[str, float]:
+        if self.evaluator is None:
+            return {}
+        return self.evaluator(self.model, self.diffusion, loader)
+
+    def _save_best(self) -> None:
+        save_pretrained(self.out / "best", self.model, self.tokenizer, self.model_config)
+
+    def _config_dict(self) -> dict:
+        return {**super()._config_dict(), "model": self.model_config.to_dict()}
