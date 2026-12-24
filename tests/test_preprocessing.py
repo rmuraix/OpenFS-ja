@@ -51,7 +51,7 @@ def frames_of(values, hand_marker=0):
     return reader
 
 
-def test_extract_clip_keeps_best_hand_and_marks_missing():
+def test_extract_clip_marks_missing_and_ignores_the_decoy():
     clip = extract_clip(frames_of([10, 0, 12])("x"), FakeExtractor())
     assert clip.image_landmarks.shape == (3, 21, 3)
     assert clip.detected.tolist() == [True, False, True]
@@ -79,22 +79,18 @@ class TwoHands:
         return out
 
 
-def test_extract_clip_raised_picks_the_signing_hand():
-    frames = frames_of([10, 10, 10])("x")
-    assert extract_clip(frames, TwoHands()).handedness.tolist() == [0, 0, 0]  # default: score
-    clip = extract_clip(frames_of([10, 10, 10])("x"), TwoHands(), select="raised")
+def test_extract_clip_picks_the_raised_signing_hand_not_the_best_score():
+    clip = extract_clip(frames_of([10, 10, 10])("x"), TwoHands())
     assert clip.handedness.tolist() == [1, 1, 1]
     assert clip.image_landmarks[:, 0, 1].tolist() == pytest.approx([0.4] * 3)
 
 
 def test_extract_clip_rest_y_drops_frames_with_only_a_resting_hand():
-    kwargs = dict(select="raised", rest_y=0.8)
-    clip = extract_clip(frames_of([10, 10])("x"), TwoHands(signing_visible=False), **kwargs)
-    assert not clip.detected.any()
-    clip = extract_clip(frames_of([10, 10])("x"), TwoHands(), **kwargs)
+    only_resting = TwoHands(signing_visible=False)
+    assert extract_clip(frames_of([10, 10])("x"), only_resting).detected.all()  # no filter
+    assert not extract_clip(frames_of([10, 10])("x"), only_resting, rest_y=0.8).detected.any()
+    clip = extract_clip(frames_of([10, 10])("x"), TwoHands(), rest_y=0.8)
     assert clip.detected.all() and clip.handedness.tolist() == [1, 1]
-    with pytest.raises(ValueError):
-        extract_clip(frames_of([10])("x"), TwoHands(), select="bogus")
 
 
 def test_fill_missing():

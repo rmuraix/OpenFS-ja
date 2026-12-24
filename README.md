@@ -68,10 +68,10 @@ ub-MOJI notes:
 - Training uses `continuous/` with per-letter segments as frame labels. `isolated/` is cut
   from `continuous/`: never mix them across splits. Splits are by participant.
 - MediaPipe handedness assumes mirrored input; set `data.cached.mirrored_input` accordingly.
-- Preprocessing extracts two hands per frame and keeps the one whose wrist is highest in the image
-  (`--select raised`), ignoring hands below `--rest-y 0.8`. Some signers rest the other hand in
-  view, and with one hand per frame (`--select score`) it is sometimes picked instead of the
-  signing hand. `--shard I/N` runs N processes in parallel on one `--out`. Per-clip handedness
+- Preprocessing extracts two hands per frame and keeps the one whose wrist is highest in the image,
+  ignoring hands below `--rest-y 0.8` (`--rest-y -1` turns that off). Some signers rest the other
+  hand in view, and the best-scoring hand is sometimes that one rather than the signing hand.
+  `--shard I/N` runs N processes in parallel on one `--out`. Per-clip handedness
   comes from the kept hand's majority label; `participants.csv` dominant hand is not used (it
   disagrees with the footage for some signers).
 - Landmarks are cached raw; per-frame normalisation (which drops hand position/size) is applied

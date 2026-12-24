@@ -59,7 +59,7 @@ class MediaPipeHands:
 
     def __init__(
         self,
-        max_num_hands: int = 1,
+        max_num_hands: int = 2,
         min_detection_confidence: float = 0.5,
         static_image_mode: bool = False,
     ) -> None:
@@ -106,32 +106,27 @@ def _wrist_y(det: HandDetection) -> float:
 def extract_clip(
     frames: Iterable[tuple[np.ndarray, float]],
     extractor: LandmarkExtractor,
-    select: str = "score",
     rest_y: float | None = None,
 ) -> ClipLandmarks:
     """Run ``extractor`` over ``(rgb_frame, timestamp_ms)`` pairs (streamed, one frame in memory
-    at a time); keep one hand per frame.
+    at a time); keep the signing hand per frame.
+
+    The signing hand is the one whose wrist is highest in the image (smallest y): it is held up
+    while the other hand rests, and a resting hand can score higher than the signing hand. This
+    needs an extractor that returns both hands (``MediaPipeHands(max_num_hands=2)``).
 
     Args:
-        select: ``"score"`` keeps the highest-scoring hand; ``"raised"`` keeps the hand whose
-            wrist is highest in the image (smallest y). The signing hand is held up while the
-            other one rests, and a resting hand can score higher than the signing hand, so use
-            ``"raised"`` with an extractor that returns two hands (``max_num_hands=2``).
         rest_y: hands whose wrist is lower than this (image y, 0 = top, 1 = bottom) are
             treated as resting and ignored; a frame without any other hand is then missing.
+            ``None`` keeps every detection (depends on the camera framing, so no default).
     """
-    if select not in ("score", "raised"):
-        raise ValueError("select must be 'score' or 'raised'")
     img, wld, hand, score, ts = [], [], [], [], []
     nan = np.full((NUM_JOINTS, 3), np.nan, np.float32)
     for frame, t in frames:
         dets = extractor(frame)
         if rest_y is not None:
             dets = [d for d in dets if _wrist_y(d) <= rest_y]
-        if select == "score":
-            best = max(dets, key=lambda d: d.score, default=None)
-        else:
-            best = min(dets, key=_wrist_y, default=None)
+        best = min(dets, key=_wrist_y, default=None)
         img.append(nan if best is None else best.image_landmarks)
         wld.append(nan if best is None else best.world_landmarks)
         hand.append(MISSING if best is None else best.handedness)

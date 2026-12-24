@@ -100,23 +100,20 @@ def extract_to_cache(
     extractor: LandmarkExtractor,
     cache: LandmarkCache,
     frame_reader: Callable = read_frames,
-    select: str = "score",
     rest_y: float | None = None,
 ) -> dict[str, int]:
     """Extract landmarks for every source not yet in the cache. Resumable; per-clip errors are
-    recorded in ``failures.jsonl`` instead of aborting. ``select`` / ``rest_y`` choose the hand
-    per frame (see :func:`extract_clip`) and are noted in each manifest record. Returns counts."""
+    recorded in ``failures.jsonl`` instead of aborting. ``rest_y`` ignores resting hands (see
+    :func:`extract_clip`) and is noted in each manifest record. Returns counts."""
     done = cache.done_ids()
-    tag = extractor.name
-    if select != "score" or rest_y is not None:
-        tag += f":{select}:rest_y={rest_y}"
+    tag = f"{extractor.name}:raised" + ("" if rest_y is None else f":rest_y={rest_y}")
     counts = {"done": 0, "skipped": 0, "failed": 0}
     for src in sources:
         if src.id in done:
             counts["skipped"] += 1
             continue
         try:
-            clip = extract_clip(frame_reader(src.path), extractor, select, rest_y)
+            clip = extract_clip(frame_reader(src.path), extractor, rest_y)
             cache.save(src, clip, tag)
             counts["done"] += 1
         except Exception as e:  # noqa: BLE001 - one bad clip must not stop a long run
