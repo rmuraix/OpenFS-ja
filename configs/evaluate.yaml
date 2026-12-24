@@ -1,0 +1,21 @@
+# Score a recognizer on real motion and, optionally, a generator through that recognizer:
+#   python scripts/evaluate.py recognizer=runs/recognizer/best generator=runs/ja/best
+defaults:
+  - data: ubmoji
+  - _self_
+  - override hydra/job_logging: stdout
+
+recognizer: ???  # directory written by scripts/train_recognizer.py
+generator: null  # model directory or Hub repo id; null = real motion only
+split: test
+tokenizer: {preset: japanese}
+batch_size: 32
+n_boot: 1000
+seed: 0
+device: auto
+out: null  # write the results as JSON here
+
+hydra:
+  output_subdir: null
+  run: {dir: .}
+  job: {chdir: false}

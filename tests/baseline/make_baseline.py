@@ -17,7 +17,6 @@ sys.path.insert(0, os.path.abspath(sys.argv[1]))  # upstream checkout (provides 
 
 from lib.models.diffusion import Diffusion  # noqa: E402
 from lib.models.generator_df import EncoderTransformer  # noqa: E402
-from lib.models.recognizer import EncoderDecoderTransformer  # noqa: E402
 from lib.utils.dataloader import pad_collate_fn  # noqa: E402
 from lib.utils.dataset import (  # noqa: E402
     make_frame_labels_wo_zero, normalize, normalize_torch, preprocess_word,
@@ -29,8 +28,6 @@ from lib.utils.pos import positional_encoding_from_idx  # noqa: E402
 CHARS = "$abcdefghijklmnopqrstuvwxyz .&'@"
 GEN_KW = dict(pose_dim=63, d_model=32, nhead=4, num_layers=2, dim_feedforward=64,
               dropout=0.1, activation="gelu")
-REC_KW = dict(input_dim=42, max_len=64, d_model=32, nhead=4, num_layers=2,
-              dim_feedforward=64, dropout=0.1, activation="gelu")
 
 
 def main():
@@ -72,17 +69,7 @@ def main():
     torch.manual_seed(2)
     out["ddim_sample"] = diff.sampling(gen, labels, frame_idx)
 
-    # --- recognizer (generation-eval dependency)
-    torch.manual_seed(0)
-    rec = EncoderDecoderTransformer(char_size=char_size, **REC_KW).eval()
-    out["rec_state"] = {k: v.clone() for k, v in rec.state_dict().items()}
-    rpose = torch.randn(2, 8, 21, 2, generator=g)
-    with torch.no_grad():
-        r = rec.generate(rpose, torch.zeros_like(frame_idx), frame_idx, max_len=6,
-                         bos_token_id=len(CHARS), eos_token_id=0)
-    out["rec_ids"] = r["output_ids"]
-
-    out["inputs"] = dict(labels=labels, frame_idx=frame_idx, poses=poses, rpose=rpose)
+    out["inputs"] = dict(labels=labels, frame_idx=frame_idx, poses=poses)
     path = os.path.join(os.path.dirname(__file__), "baseline.pt")
     torch.save(out, path)
     print("wrote", path, os.path.getsize(path), "bytes; torch", torch.__version__)

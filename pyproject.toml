@@ -64,20 +64,13 @@ extend-exclude = ["tests/baseline/make_baseline.py"]  # needs an upstream checko
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 
-[tool.ruff.lint.per-file-ignores]
-# Vendored from PyTorch; kept verbatim for checkpoint compatibility.
-"src/openfs_ja/recognition/transformer.py" = ["E", "F", "I", "UP", "B"]
-
-[tool.ruff.format]
-exclude = ["src/openfs_ja/recognition/transformer.py"]
-
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
 filterwarnings = ["ignore:The PyTorch API of nested tensors:UserWarning"]
 
 [tool.ty.src]
-exclude = ["src/openfs_ja/recognition/transformer.py", "tests/baseline/make_baseline.py"]  # vendored / needs upstream checkout
+exclude = ["tests/baseline/make_baseline.py"]  # needs an upstream checkout
 
 [tool.ty.analysis]
 # Optional extras (preprocess/demo/viz/train) that CI does not install.

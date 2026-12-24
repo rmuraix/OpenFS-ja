@@ -1,0 +1,31 @@
+# Train the recognizer (pose -> letters), used to score generated motion. Override from the CLI:
+#   python scripts/train_recognizer.py data.root=cache/ubmoji train.out_dir=runs/recognizer
+defaults:
+  - data: ubmoji
+  - _self_
+  - override hydra/job_logging: stdout
+
+tokenizer:
+  preset: japanese
+
+recognizer: {d_model: 256, nhead: 8, num_encoder_layers: 3, num_decoder_layers: 3, dim_feedforward: 2048, dropout: 0.1, activation: gelu, max_chars: 32}  # pose_dim follows data.representation
+
+train:  # -> openfs_ja.training.TrainConfig (upstream: lr 1e-4, x0.9 every 20 epochs, 120 epochs)
+  epochs: 120
+  batch_size: 32
+  learning_rate: 1.0e-4
+  lr_step_size: 20
+  lr_gamma: 0.9
+  num_workers: 4
+  seed: 0
+  device: auto
+  amp: false
+  eval_every: 1
+  log_every: 100
+  out_dir: runs/recognizer
+  deterministic: false
+
+hydra:
+  output_subdir: null
+  run: {dir: .}
+  job: {chdir: false}

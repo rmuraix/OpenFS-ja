@@ -8,20 +8,9 @@ import torch
 from openfs_ja.models import Diffusion, EncoderTransformer
 from openfs_ja.models.masks import get_batch_attention_mask
 from openfs_ja.models.positional import positional_encoding_from_idx
-from openfs_ja.recognition import EncoderDecoderTransformer
 
 GEN_KW = dict(
     pose_dim=63,
-    d_model=32,
-    nhead=4,
-    num_layers=2,
-    dim_feedforward=64,
-    dropout=0.1,
-    activation="gelu",
-)
-REC_KW = dict(
-    input_dim=42,
-    max_len=64,
     d_model=32,
     nhead=4,
     num_layers=2,
@@ -95,20 +84,3 @@ def test_ddpm_and_eta_paths_run(base, gen):
         gen, i["labels"], i["frame_idx"], generator=g, progress=False
     )
     assert torch.isfinite(out).all()
-
-
-def test_recognizer_generate(base):
-    rec = EncoderDecoderTransformer(char_size=CHAR_SIZE, **REC_KW)
-    rec.load_state_dict(base["rec_state"])
-    rec.eval()
-    i = base["inputs"]
-    with torch.no_grad():
-        ids = rec.generate(
-            i["rpose"],
-            torch.zeros_like(i["frame_idx"]),
-            i["frame_idx"],
-            max_len=6,
-            bos_token_id=32,
-            eos_token_id=0,
-        )["output_ids"]
-    assert torch.equal(ids, base["rec_ids"])
