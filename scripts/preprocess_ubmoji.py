@@ -21,6 +21,18 @@ def main() -> None:
     ap.add_argument("--subsets", nargs="+", default=["sequences", "words"])
     ap.add_argument("--ratios", nargs=3, type=float, default=[0.8, 0.1, 0.1], help="train val test")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument(
+        "--rest-y",
+        type=float,
+        default=0.8,
+        help="ignore hands whose wrist is below this image y (resting hand); negative = off.\n"
+        "The signing hand is the one with the highest wrist.",
+    )
+    ap.add_argument(
+        "--shard",
+        default="0/1",
+        help="I/N: process every N-th clip (run N processes on one --out in parallel)",
+    )
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO)
 
@@ -33,9 +45,12 @@ def main() -> None:
             sources[i].split = name
     print({k: len(v) for k, v in splits.items()}, "clips")
 
-    extractor = MediaPipeHands(max_num_hands=1)
+    shard, n_shards = (int(x) for x in args.shard.split("/"))
+    sources = sources[shard::n_shards]  # the split above used all clips, so shards share it
+    extractor = MediaPipeHands(max_num_hands=2)
+    rest_y = None if args.rest_y < 0 else args.rest_y
     try:
-        print(extract_to_cache(sources, extractor, LandmarkCache(args.out)))
+        print(extract_to_cache(sources, extractor, LandmarkCache(args.out), rest_y=rest_y))
     finally:
         extractor.close()
 

@@ -59,7 +59,7 @@ class MediaPipeHands:
 
     def __init__(
         self,
-        max_num_hands: int = 1,
+        max_num_hands: int = 2,
         min_detection_confidence: float = 0.5,
         static_image_mode: bool = False,
     ) -> None:
@@ -99,16 +99,34 @@ class MediaPipeHands:
         self._hands.close()
 
 
+def _wrist_y(det: HandDetection) -> float:
+    return float(det.image_landmarks[0, 1])
+
+
 def extract_clip(
-    frames: Iterable[tuple[np.ndarray, float]], extractor: LandmarkExtractor
+    frames: Iterable[tuple[np.ndarray, float]],
+    extractor: LandmarkExtractor,
+    rest_y: float | None = None,
 ) -> ClipLandmarks:
     """Run ``extractor`` over ``(rgb_frame, timestamp_ms)`` pairs (streamed, one frame in memory
-    at a time); keep the highest-scoring hand per frame."""
+    at a time); keep the signing hand per frame.
+
+    The signing hand is the one whose wrist is highest in the image (smallest y): it is held up
+    while the other hand rests, and a resting hand can score higher than the signing hand. This
+    needs an extractor that returns both hands (``MediaPipeHands(max_num_hands=2)``).
+
+    Args:
+        rest_y: hands whose wrist is lower than this (image y, 0 = top, 1 = bottom) are
+            treated as resting and ignored; a frame without any other hand is then missing.
+            ``None`` keeps every detection (depends on the camera framing, so no default).
+    """
     img, wld, hand, score, ts = [], [], [], [], []
     nan = np.full((NUM_JOINTS, 3), np.nan, np.float32)
     for frame, t in frames:
         dets = extractor(frame)
-        best = max(dets, key=lambda d: d.score, default=None)
+        if rest_y is not None:
+            dets = [d for d in dets if _wrist_y(d) <= rest_y]
+        best = min(dets, key=_wrist_y, default=None)
         img.append(nan if best is None else best.image_landmarks)
         wld.append(nan if best is None else best.world_landmarks)
         hand.append(MISSING if best is None else best.handedness)
