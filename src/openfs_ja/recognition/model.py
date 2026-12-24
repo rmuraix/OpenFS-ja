@@ -62,22 +62,29 @@ class Recognizer(nn.Module):
             nn.LayerNorm(d),
             nn.ReLU(),
         )
-        layer_args = dict(
-            d_model=d,
-            nhead=config.nhead,
-            dim_feedforward=config.dim_feedforward,
-            dropout=config.dropout,
-            activation=config.activation,
-            batch_first=True,
-        )
         self.encoder = nn.TransformerEncoder(
-            nn.TransformerEncoderLayer(**layer_args),
+            nn.TransformerEncoderLayer(
+                d,
+                config.nhead,
+                config.dim_feedforward,
+                config.dropout,
+                config.activation,
+                batch_first=True,
+            ),
             config.num_encoder_layers,
             enable_nested_tensor=False,  # keeps the output length equal to the padded input
         )
         self.char_embedding = nn.Embedding(vocab_size + 2, d, padding_idx=self.pad_id)
         self.decoder = nn.TransformerDecoder(
-            nn.TransformerDecoderLayer(**layer_args), config.num_decoder_layers
+            nn.TransformerDecoderLayer(
+                d,
+                config.nhead,
+                config.dim_feedforward,
+                config.dropout,
+                config.activation,
+                batch_first=True,
+            ),
+            config.num_decoder_layers,
         )
         self.lm_head = nn.Sequential(nn.Linear(d, 128), nn.ReLU(), nn.Linear(128, vocab_size))
 

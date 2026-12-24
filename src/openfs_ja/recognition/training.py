@@ -34,6 +34,7 @@ class RecognizerTrainer(BaseTrainer):
         train_config: TrainConfig | None = None,
     ) -> None:
         super().__init__(model, train_set, val_set, train_config)
+        self.recognizer = model  # typed alias of self.model
         self.tokenizer, self.model_config = tokenizer, config
 
     def _loss(self, batch: dict) -> torch.Tensor:
@@ -48,7 +49,7 @@ class RecognizerTrainer(BaseTrainer):
     def _extra_metrics(self, loader: DataLoader) -> dict[str, float]:
         preds, truths = [], []
         for batch in loader:
-            preds += self.model.read(
+            preds += self.recognizer.read(
                 batch["poses"].to(self.device),
                 batch["frame_idx"].to(self.device),
                 self.tokenizer,
@@ -57,7 +58,7 @@ class RecognizerTrainer(BaseTrainer):
         return {"accuracy": compute_acc(preds, truths)[0]}
 
     def _save_best(self) -> None:
-        save_recognizer(self.out / "best", self.model, self.tokenizer, self.model_config)
+        save_recognizer(self.out / "best", self.recognizer, self.tokenizer, self.model_config)
 
     def _config_dict(self) -> dict:
         return {**super()._config_dict(), "recognizer": asdict(self.model_config)}
