@@ -15,6 +15,7 @@ import torch
 from safetensors.torch import load_file, save_file
 
 from .configuration import ModelConfig
+from .duration import DURATION_FILE
 from .models import Diffusion, EncoderTransformer
 from .tokenizer import Tokenizer
 
@@ -83,7 +84,13 @@ def resolve_path(path_or_repo: str | Path, revision: str | None = None) -> Path:
         snapshot_download(
             str(path_or_repo),
             revision=revision,
-            allow_patterns=[WEIGHTS_FILE, CONFIG_FILE, "tokenizer_config.json", "vocabulary.json"],
+            allow_patterns=[
+                WEIGHTS_FILE,
+                CONFIG_FILE,
+                "tokenizer_config.json",
+                "vocabulary.json",
+                DURATION_FILE,
+            ],
         )
     )
 
@@ -109,11 +116,23 @@ def init_from_pretrained(
 
     Every tensor except the character embedding is copied. Embedding rows are copied for
     characters both vocabularies have (plus BOS and PAD); the rest keep their fresh values.
+    ``model`` may have a larger ``pose_dim`` (extra joints after the hand): the pose input and
+    output weights for the source's dimensions are copied, the others keep their fresh values.
     Returns the shared characters. Raises ``ValueError`` if the architectures differ.
     """
     source, source_tok, _ = load_pretrained(path_or_repo)
     embedding = "char_embedding.weight"
     state, target = source.state_dict(), model.state_dict()
+    # pose layers: the source's dimensions come first in the larger model's flattened pose
+    for key in ("pose_embedding.weight", "encoder_head.weight", "encoder_head.bias"):
+        old, new = state.get(key), target.get(key)
+        if old is None or new is None or old.shape == new.shape or old.ndim != new.ndim:
+            continue
+        grown = [n for o, n in zip(old.shape, new.shape, strict=True) if o != n]
+        if len(grown) == 1 and all(o <= n for o, n in zip(old.shape, new.shape, strict=True)):
+            merged = new.clone()
+            merged[tuple(slice(0, o) for o in old.shape)] = old
+            state[key] = merged
     differing = sorted(
         set(state) ^ set(target)
         | {

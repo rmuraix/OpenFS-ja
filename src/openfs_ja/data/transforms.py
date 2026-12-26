@@ -6,6 +6,42 @@ import numpy as np
 import torch
 
 MIDDLE_MCP = 9  # joint whose depth z is subtracted (MediaPipe hand index)
+HAND_JOINTS = 21  # joints beyond these (the trajectory) are not part of the hand shape
+# The model stores the trajectory at this fraction of hand sizes, to match the range of the shape.
+TRAJECTORY_SCALE = 0.5
+
+
+def hand_trajectory(xy: np.ndarray, aspect: float, limit: float = 3.0) -> np.ndarray:
+    """Where the hand is over a clip, which per-frame :func:`normalize` throws away.
+
+    Args:
+        xy: raw image coordinates ``(T, 21, 2)``, x and y each normalised by the frame size.
+        aspect: frame width / height, so both axes are measured in the same unit.
+        limit: offsets are clipped to this many hand sizes (hand entering or leaving).
+
+    Returns ``(T, 2)``: wrist offset from its median position over the clip, in units of the
+    clip's median hand size (longer side of the joint bounding box). Not mirrored.
+    """
+    pts = np.array(xy, dtype=np.float32) * np.array([aspect, 1.0], dtype=np.float32)
+    size = float(np.median((pts.max(axis=1) - pts.min(axis=1)).max(axis=1)))
+    wrist = pts[:, 0]
+    return np.clip((wrist - np.median(wrist, axis=0)) / (size + 1e-6), -limit, limit)
+
+
+def append_trajectory(poses: np.ndarray, trajectory: np.ndarray, is_left: bool) -> np.ndarray:
+    """Add the trajectory to prepared ``(T, 21, D)`` poses as joint 21, ``(x, y[, 0])``."""
+    joint = np.zeros((len(poses), 1, poses.shape[-1]), dtype=np.float32)
+    joint[:, 0, :2] = np.asarray(trajectory, dtype=np.float32) * TRAJECTORY_SCALE
+    if is_left:
+        joint[..., 0] *= -1
+    return np.concatenate([poses, joint], axis=1)
+
+
+def normalize_hand_torch(poses: torch.Tensor) -> torch.Tensor:
+    """Per-frame xy normalisation of the hand joints of ``(B, T, J, D)``; others are kept."""
+    out = poses.clone()
+    out[:, :, :HAND_JOINTS, :2] = normalize_torch(poses[:, :, :HAND_JOINTS, :2], 0.5)
+    return out
 
 
 def normalize(hand_pose: np.ndarray, normalize_value: float = 0.5) -> np.ndarray:
