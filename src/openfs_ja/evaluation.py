@@ -9,6 +9,7 @@ import numpy as np
 import torch
 
 from .data.collate import POSE_PAD
+from .data.transforms import append_trajectory
 from .models import Diffusion, EncoderTransformer
 from .tokenizer import Tokenizer
 
@@ -126,7 +127,13 @@ def recognition_predictions(
         frame_idx = batch["frame_idx"].to(device)
         labels = tokenizer.to_model_labels(batch["frame_label"]).to(device)
         sampled = diffusion.sampling(
-            model, labels, frame_idx, pose_dim=poses.shape[-1], generator=gen, progress=False
+            model,
+            labels,
+            frame_idx,
+            njoints=poses.shape[2],
+            pose_dim=poses.shape[3],
+            generator=gen,
+            progress=False,
         )
         pad = (poses == POSE_PAD).all(dim=-1).all(dim=-1)
         sampled = sampled.masked_fill(pad[..., None, None], POSE_PAD)
@@ -162,10 +169,13 @@ def text_only_predictions(
     preds: list[str] = []
     for start in range(0, len(words), batch_size):
         chunk = words[start : start + batch_size]
-        motions = [
-            pipeline(w, seed=seed + start + k).landmarks.astype("float32")
-            for k, w in enumerate(chunk)
-        ]
+        motions = []
+        for k, w in enumerate(chunk):
+            motion = pipeline(w, seed=seed + start + k)
+            poses = motion.landmarks.astype("float32")
+            if motion.trajectory is not None:  # already mirrored: the model is right-handed
+                poses = append_trajectory(poses, motion.trajectory, is_left=False)
+            motions.append(poses)
         poses = pad_sequences(motions, POSE_PAD).to(device)
         idx = pad_sequences([np.arange(len(m)) for m in motions], FRAME_IDX_PAD).to(device)
         preds += recognizer.read(poses, idx, pipeline.tokenizer)

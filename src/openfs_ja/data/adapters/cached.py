@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
+from openfs_ja.data.transforms import hand_trajectory
 from openfs_ja.preprocessing.cache import LandmarkCache
 from openfs_ja.preprocessing.landmarks import LEFT
 from openfs_ja.preprocessing.transforms import fill_missing
@@ -45,6 +46,8 @@ class CachedLandmarkAdapter:
             camera footage keep ``False`` so labels are swapped.
         target_fps: resample every clip to this frame rate at load time (after gap filling, so
             ``max_gap`` stays in source frames). ``None`` keeps the source frame rate.
+        aspect: width / height of the source footage (ub-MOJI: 1920x1080), needed for the hand
+            trajectory, which is only computed from ``"image"`` landmarks.
     """
 
     def __init__(
@@ -58,6 +61,7 @@ class CachedLandmarkAdapter:
         mirrored_input: bool = False,
         tokenizer: Tokenizer | None = None,
         target_fps: float | None = None,
+        aspect: float = 16 / 9,
     ) -> None:
         if landmark not in ("image", "world"):
             raise ValueError("landmark must be 'image' or 'world'")
@@ -65,7 +69,7 @@ class CachedLandmarkAdapter:
             raise ValueError("hand must be 'auto', 'left' or 'right'")
         if target_fps is not None and target_fps <= 0:
             raise ValueError("target_fps must be positive")
-        self.target_fps = target_fps
+        self.target_fps, self.aspect = target_fps, aspect
         self.cache = LandmarkCache(root)
         self.landmark, self.max_gap = landmark, max_gap
         self.hand, self.mirrored_input = hand, mirrored_input
@@ -140,6 +144,9 @@ class CachedLandmarkAdapter:
             name=rec["id"],
             is_left=self._is_left(clip.handedness),
             frame_label=self._segment_labels(rec, timestamps),
+            trajectory=(
+                hand_trajectory(lm[..., :2], self.aspect) if self.landmark == "image" else None
+            ),
         )
 
     def _segment_labels(self, rec: dict, timestamps_ms: np.ndarray) -> np.ndarray | None:

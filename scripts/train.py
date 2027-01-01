@@ -39,11 +39,17 @@ def main(cfg: DictConfig) -> None:
             setattr(model_cfg.preprocessing, key, value)
     # pose_dim follows the representation (3d: x,y,z; 2d: x,y)
     dims = 2 if cfg.data.representation == "2d" else 3
-    model_cfg.generator.pose_dim = model_cfg.preprocessing.num_joints * dims
+    trajectory = bool(cfg.data.get("trajectory", False))
+    model_cfg.preprocessing.trajectory = trajectory
+    model_cfg.generator.pose_dim = (model_cfg.preprocessing.num_joints + trajectory) * dims
     log.info("preprocessing config: %s", model_cfg.preprocessing)
     aug = AugmentConfig(**to_dict(cfg.data.augment))
-    train_set = MotionDataset(train_ad, tok, cfg.data.representation, aug)
-    val_set = MotionDataset(val_ad, tok, cfg.data.representation) if len(val_ad) else None
+    train_set = MotionDataset(train_ad, tok, cfg.data.representation, aug, trajectory)
+    val_set = (
+        MotionDataset(val_ad, tok, cfg.data.representation, trajectory=trajectory)
+        if len(val_ad)
+        else None
+    )
     log.info("train clips: %d, val clips: %d", len(train_set), len(val_set or []))
 
     model = build_generator(model_cfg, tok)

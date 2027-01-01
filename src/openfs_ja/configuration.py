@@ -41,6 +41,7 @@ class PreprocessingConfig:
     # xy: per-frame min/max centred, scaled to [-0.5, 0.5]; z: relative to joint 9 (as upstream).
     normalization: str = "per_frame_minmax_xy"
     mirror_left_hand: bool = True
+    trajectory: bool = False  # an extra joint after the hand holds its movement over the clip
     fps: float = 15.0
     frames_per_char: int = 8  # typical letter duration, used as the generation default
     blank_frames: int = 0  # typical unlabelled gap, inserted before each letter when generating

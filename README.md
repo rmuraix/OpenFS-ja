@@ -32,6 +32,16 @@ motion.landmarks  # (T, 21, 3) float32, xy in [-0.5, 0.5]
 Invalid input (empty, characters outside the vocabulary, too long) raises `ValueError`.
 Rendering is separate: `openfs_ja.visualization` (`examples/generate.py`, `examples/app.py`).
 
+### Letter timing
+
+If the model directory holds `duration.json`, the length of every letter and of the gap before
+it is predicted from the text (letter, neighbours, position in the word); `speed` sets the tempo
+and `frames_per_char` overrides it with fixed lengths. Without the file, lengths are fixed.
+
+```bash
+python scripts/train_duration.py <cache dir with manifest.jsonl> <model dir>
+```
+
 ## Train on ub-MOJI
 
 ```bash
@@ -74,6 +84,11 @@ ub-MOJI notes:
   `--shard I/N` runs N processes in parallel on one `--out`. Per-clip handedness
   comes from the kept hand's majority label; `participants.csv` dominant hand is not used (it
   disagrees with the footage for some signers).
+- Per-frame normalisation removes where the hand is, but dakuten (moved sideways), handakuten
+  (moved up) and others are told apart by movement. `data.trajectory=true` (the default for
+  ub-MOJI) adds it as joint 21: the wrist offset from its clip median, in hand sizes. The pipeline
+  returns it as `motion.trajectory` `(T, 2)`, and `save_animation(..., trajectory=...)` draws it.
+  It assumes 16:9 footage (`data.cached.aspect`). No cache re-extraction is needed.
 - Landmarks are cached raw; per-frame normalisation (which drops hand position/size) is applied
   at load time, so alternatives can be tried. `preprocessing.fps` defaults to 15 (upstream demo).
 
@@ -102,7 +117,8 @@ accuracy per signer first: a signer far below the rest points at a preprocessing
 
 ## Model directory format
 
-`config.json`, `model.safetensors`, `tokenizer_config.json`, `vocabulary.json`, `README.md`.
+`config.json`, `model.safetensors`, `tokenizer_config.json`, `vocabulary.json`, `README.md`,
+and optionally `duration.json`.
 Upstream English checkpoints convert with `scripts/convert_legacy_checkpoint.py`.
 
 ## Development

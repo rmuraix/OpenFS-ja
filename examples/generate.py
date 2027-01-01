@@ -13,4 +13,10 @@ pipe = FingerspellingPipeline.from_pretrained(model)
 motion = pipe(text, seed=0)
 print(motion.landmarks.shape, "seed", motion.seed)
 labels = [pipe.tokenizer.chars[i] if i else "" for i in motion.frame_labels]
-save_animation(normalize_bone_length(motion.landmarks), out, fps=motion.fps, labels=labels)
+save_animation(
+    normalize_bone_length(motion.landmarks),
+    out,
+    fps=motion.fps,
+    labels=labels,
+    trajectory=motion.trajectory,
+)

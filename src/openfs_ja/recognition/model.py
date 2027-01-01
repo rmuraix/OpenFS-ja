@@ -13,14 +13,14 @@ import torch
 import torch.nn as nn
 
 from openfs_ja.data.collate import POSE_PAD
-from openfs_ja.data.transforms import normalize_torch
+from openfs_ja.data.transforms import normalize_hand_torch
 from openfs_ja.models.positional import positional_encoding_from_idx, sinusoidal_positional_encoding
 from openfs_ja.tokenizer import Tokenizer
 
 
 @dataclass
 class RecognizerConfig:
-    pose_dim: int = 63  # joints x coordinates (3d: 63, 2d: 42)
+    pose_dim: int = 63  # joints x coordinates (3d: 63, 2d: 42; +1 joint with trajectory)
     d_model: int = 256
     nhead: int = 8
     num_encoder_layers: int = 3
@@ -37,8 +37,7 @@ def renormalize(poses: torch.Tensor) -> torch.Tensor:
     Idempotent on dataset poses; needed for raw generator output (the pipeline does the same).
     """
     pad = (poses == POSE_PAD).flatten(2).all(-1)
-    out = poses.clone()
-    out[..., :2] = normalize_torch(poses[..., :2], 0.5)
+    out = normalize_hand_torch(poses)
     return out.masked_fill(pad[..., None, None], POSE_PAD)
 
 

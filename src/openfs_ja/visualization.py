@@ -56,7 +56,9 @@ def _cjk_font() -> str | None:
     return None
 
 
-def render_frame(landmarks: np.ndarray, label: str | None = None, size: int = 256) -> np.ndarray:
+def render_frame(
+    landmarks: np.ndarray, label: str | None = None, size: int = 256, limit: float = 0.8
+) -> np.ndarray:
     """Draw one hand (``(21, 2+)`` array, y pointing down) and return an ``(size, size, 3)`` uint8
     RGB image. ``label`` is drawn if a CJK-capable font is available (or the text is ASCII)."""
     import matplotlib
@@ -75,8 +77,8 @@ def render_frame(landmarks: np.ndarray, label: str | None = None, size: int = 25
     ax.scatter(xy[0, 0], xy[0, 1], c="k", s=10)
     ax.set_aspect("equal")
     ax.axis("off")
-    ax.set_xlim(-0.8, 0.8)
-    ax.set_ylim(0.8, -0.8)
+    ax.set_xlim(-limit, limit)
+    ax.set_ylim(limit, -limit)
     if label:
         font = _cjk_font()
         if font or label.isascii():
@@ -89,13 +91,24 @@ def render_frame(landmarks: np.ndarray, label: str | None = None, size: int = 25
 
 
 def render_sequence(
-    landmarks: np.ndarray, labels: list[str] | None = None, size: int = 256
+    landmarks: np.ndarray,
+    labels: list[str] | None = None,
+    size: int = 256,
+    trajectory: np.ndarray | None = None,
 ) -> list[np.ndarray]:
-    """Render every frame of ``(T, 21, 3)`` landmarks. ``labels`` gives one string per frame."""
+    """Render every frame of ``(T, 21, 3)`` landmarks. ``labels`` gives one string per frame,
+    ``trajectory`` ``(T, 2)`` moves the hand (``Motion.trajectory``)."""
     if labels is not None and len(labels) != len(landmarks):
         raise ValueError("labels must have one entry per frame")
+    limit = 0.8
+    if trajectory is not None:
+        if len(trajectory) != len(landmarks):
+            raise ValueError("trajectory must have one entry per frame")
+        landmarks = np.array(landmarks, dtype=np.float32)
+        landmarks[..., :2] += np.asarray(trajectory)[:, None, :]
+        limit = max(limit, float(np.abs(landmarks[..., :2]).max()) + 0.05)
     return [
-        render_frame(landmarks[t], None if labels is None else labels[t], size)
+        render_frame(landmarks[t], None if labels is None else labels[t], size, limit)
         for t in range(len(landmarks))
     ]
 
@@ -106,13 +119,14 @@ def save_animation(
     fps: float = 15.0,
     labels: list[str] | None = None,
     size: int = 256,
+    trajectory: np.ndarray | None = None,
 ) -> Path:
     """Write a GIF (``.gif``) or MP4 (``.mp4``, needs ffmpeg) of the sequence."""
     import imageio.v2 as imageio
 
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    frames = render_sequence(landmarks, labels, size)
+    frames = render_sequence(landmarks, labels, size, trajectory)
     if path.suffix.lower() == ".gif":
         imageio.mimsave(path, frames, duration=1000 / fps, loop=0)  # ty: ignore[no-matching-overload]
     else:

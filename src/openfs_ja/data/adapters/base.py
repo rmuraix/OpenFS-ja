@@ -17,6 +17,7 @@ class MotionSample:
     name: str = ""
     is_left: bool = False
     frame_label: np.ndarray | None = None  # per-frame letter ids; None -> derived uniformly
+    trajectory: np.ndarray | None = None  # (T, 2), see data.transforms.hand_trajectory
 
 
 class DatasetAdapter(Protocol):

@@ -25,12 +25,17 @@ def main(cfg: DictConfig) -> None:
     if len(train_ad) == 0:
         raise SystemExit("training split is empty; check data.root / preprocessing")
     aug = AugmentConfig(**to_dict(cfg.data.augment))
-    train_set = MotionDataset(train_ad, tok, cfg.data.representation, aug)
-    val_set = MotionDataset(val_ad, tok, cfg.data.representation) if len(val_ad) else None
+    trajectory = bool(cfg.data.get("trajectory", False))
+    train_set = MotionDataset(train_ad, tok, cfg.data.representation, aug, trajectory)
+    val_set = (
+        MotionDataset(val_ad, tok, cfg.data.representation, trajectory=trajectory)
+        if len(val_ad)
+        else None
+    )
     log.info("train clips: %d, val clips: %d", len(train_set), len(val_set or []))
 
     rec_cfg = RecognizerConfig(**to_dict(cfg.recognizer))
-    rec_cfg.pose_dim = 21 * (2 if cfg.data.representation == "2d" else 3)
+    rec_cfg.pose_dim = (21 + trajectory) * (2 if cfg.data.representation == "2d" else 3)
     model = Recognizer(rec_cfg, tok.vocab_size)
     RecognizerTrainer(model, tok, rec_cfg, train_set, val_set, train_cfg).fit()
 

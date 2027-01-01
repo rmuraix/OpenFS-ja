@@ -110,4 +110,5 @@ def test_train_then_generate(tmp_path, rep, dims):
     motion = pipe("あい", seed=0)
     # 0.3 s letters at the measured 10 fps -> 3 frames each
     assert motion.landmarks.shape == (6, 21, dims)
+    assert motion.trajectory.shape == (6, 2)
     assert np.isfinite(motion.landmarks).all()

@@ -15,8 +15,9 @@ from omegaconf import DictConfig
 from torch.utils.data import DataLoader
 
 from openfs_ja import FingerspellingPipeline
-from openfs_ja.checkpoint import build_diffusion, load_pretrained
+from openfs_ja.checkpoint import build_diffusion, load_pretrained, resolve_path
 from openfs_ja.data import MotionDataset, collate_motion
+from openfs_ja.duration import DurationModel
 from openfs_ja.evaluation import (
     compute_acc,
     letter_accuracy_ci,
@@ -46,12 +47,16 @@ def summarise(preds, truths, groups, n_boot, seed) -> dict:
 def main(cfg: DictConfig) -> None:
     seed_everything(cfg.seed)
     device = resolve_device(cfg.device)
-    recognizer, tok, _ = load_recognizer(cfg.recognizer, device)
+    recognizer, tok, rec_cfg = load_recognizer(cfg.recognizer, device)
+    trajectory = bool(cfg.data.get("trajectory", False))
+    dims = 2 if cfg.data.representation == "2d" else 3
+    if rec_cfg.pose_dim != (21 + trajectory) * dims:
+        raise SystemExit("data.trajectory / representation differ from the recognizer's training")
     adapter = build_adapter(cfg.data, cfg.split, tok)
     if len(adapter) == 0:
         raise SystemExit(f"split {cfg.split!r} is empty")
     groups = list(getattr(adapter, "groups", [""] * len(adapter)))
-    dataset = MotionDataset(adapter, tok, cfg.data.representation)
+    dataset = MotionDataset(adapter, tok, cfg.data.representation, trajectory=trajectory)
     loader = DataLoader(dataset, batch_size=cfg.batch_size, collate_fn=collate_motion)
 
     results: dict = {}
@@ -59,11 +64,14 @@ def main(cfg: DictConfig) -> None:
         model, gen_tok, gen_cfg = load_pretrained(cfg.generator, device)
         if gen_tok.chars != tok.chars:
             raise SystemExit("the generator's vocabulary differs from the recognizer's")
+        if gen_cfg.preprocessing.trajectory != trajectory:
+            raise SystemExit("the generator and recognizer differ in trajectory")
         diffusion = build_diffusion(gen_cfg).to(device)
         pred = recognition_predictions(model, diffusion, recognizer, loader, tok, device, cfg.seed)
         truths = pred["truth"]
         results["generated"] = summarise(pred["generated"], truths, groups, cfg.n_boot, cfg.seed)
-        pipe = FingerspellingPipeline(model, gen_tok, gen_cfg, device)
+        duration = DurationModel.load(resolve_path(cfg.generator))
+        pipe = FingerspellingPipeline(model, gen_tok, gen_cfg, device, duration)
         text = text_only_predictions(pipe, recognizer, truths, cfg.seed, cfg.batch_size)
         results["generated_text"] = summarise(text, truths, groups, cfg.n_boot, cfg.seed)
         real = pred["real"]
