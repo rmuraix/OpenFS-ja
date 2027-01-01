@@ -1,13 +1,13 @@
 cff-version: 1.2.0
-message: "If you use this software, please cite OpenFS and ub-MOJI."
-title: "OpenFS-ja"
+message: "If you use OpenFS-ja, please cite it together with OpenFS and ub-MOJI."
+title: "OpenFS-ja: Japanese fingerspelling motion generation"
 type: software
 authors:
-  - name: "OpenFS-ja contributors"
-license: "LicenseRef-OpenFS-Non-Commercial"
+  - family-names: Murai
+    given-names: Ryota
+license-url: "https://github.com/rmuraix/OpenFS-ja/blob/main/LICENSE"
 repository-code: "https://github.com/rmuraix/OpenFS-ja"
 references:
-  # Author list: first/co/corresponding authors named in the OpenFS README; complete from the paper.
   - type: article
     title: "OpenFS: Multi-Hand-Capable Fingerspelling Recognition with Implicit Signing-Hand Detection and Frame-Wise Letter-Conditioned Synthesis"
     authors:
@@ -18,7 +18,7 @@ references:
     journal: "CVPR 2026"
     url: "https://arxiv.org/abs/2602.22949"
     notes: "Code: https://github.com/AIRC-KETI/OpenFS"
-  - type: dataset
+  - type: data
     title: "ub-MOJI"
     authors:
       - {family-names: Kondo, given-names: Tamon}

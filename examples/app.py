@@ -6,7 +6,7 @@ import tempfile
 import gradio as gr
 
 from openfs_ja import FingerspellingPipeline
-from openfs_ja.visualization import normalize_bone_length, save_animation
+from openfs_ja.visualization import save_animation, stabilize
 
 pipe = FingerspellingPipeline.from_pretrained(sys.argv[1])
 
@@ -18,13 +18,8 @@ def run(text: str, seed: int, speed: float, steps: int):
         raise gr.Error(str(e)) from e
     labels = [pipe.tokenizer.chars[i] if i else "" for i in motion.frame_labels]
     path = tempfile.NamedTemporaryFile(suffix=".gif", delete=False).name
-    save_animation(
-        normalize_bone_length(motion.landmarks),
-        path,
-        fps=motion.fps,
-        labels=labels,
-        trajectory=motion.trajectory,
-    )
+    hand, trajectory = stabilize(motion.landmarks, motion.trajectory)
+    save_animation(hand, path, fps=motion.fps, labels=labels, size=480, trajectory=trajectory)
     return path
 
 

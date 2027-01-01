@@ -1,3 +1,12 @@
+OpenFS-ja is an independent Japanese adaptation of OpenFS (https://github.com/AIRC-KETI/OpenFS).
+The OpenFS authors are not involved in OpenFS-ja and do not endorse it.
+
+Copyright (c) 2026-2027 Ryota Murai (modifications made in OpenFS-ja).
+The modifications are provided under the same terms as the license below, which is the original
+OpenFS license, reproduced unchanged.
+
+--------------------------------------------------------------------------------
+
 OpenFS Non-Commercial Research License
 
 Copyright (c) 2026 AIRC-KETI and the OpenFS authors.
