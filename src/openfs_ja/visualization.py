@@ -31,17 +31,32 @@ _CJK_FONTS = [
 ]
 
 
-def normalize_bone_length(
-    landmarks: np.ndarray, length_0_9: float = 0.5, length_5_17: float = 0.4, eps: float = 1e-8
-) -> np.ndarray:
-    """Display helper (from the upstream demo): root-centre and rescale each frame so the
-    wrist-middle-MCP and index-pinky-MCP distances are constant. Input/Output ``(T, 21, 3)``."""
-    out = landmarks - landmarks[:, 0:1, :]
-    out = out * (length_0_9 / (np.linalg.norm(out[:, 0] - out[:, 9], axis=-1) + eps))[:, None, None]
-    out = (
-        out * (length_5_17 / (np.linalg.norm(out[:, 5] - out[:, 17], axis=-1) + eps))[:, None, None]
-    )
-    return out
+def _smooth(x: np.ndarray) -> np.ndarray:
+    """[1, 2, 1] / 4 over time."""
+    padded = np.concatenate([x[:1], x, x[-1:]])
+    return (padded[:-2] + 2 * padded[1:-1] + padded[2:]) / 4
+
+
+def stabilize(
+    landmarks: np.ndarray, trajectory: np.ndarray | None = None
+) -> tuple[np.ndarray, np.ndarray | None]:
+    """Display helper: wrist-centred ``(T, 21, 3)`` hand at a stable size, lightly smoothed over
+    time, and the smoothed ``(T, 2)`` trajectory. The hand size is 1, the unit of the trajectory.
+
+    The model's output is scaled to its bounding box in every frame, so the size is recovered from
+    the bone lengths. Foreshortening only shortens bones, hence the upper quantile over bones.
+    """
+    hand = landmarks - landmarks[:, :1]
+    bones = [hand[:, j, :2] - hand[:, i, :2] for i, j in BONES]
+    lengths = np.stack([np.linalg.norm(bone, axis=-1) for bone in bones], axis=1)
+    reference = np.median(lengths, axis=0) + 1e-6
+    for _ in range(2):
+        scale = np.percentile(lengths / reference, 75, axis=1) + 1e-6
+        reference = np.median(lengths / scale[:, None], axis=0) + 1e-6
+    windows = np.lib.stride_tricks.sliding_window_view(np.pad(scale, 2, "edge"), 5)
+    hand = hand / np.median(windows, axis=1)[:, None, None]
+    hand = hand / np.median(np.ptp(hand[..., :2], axis=1).max(axis=1))
+    return _smooth(hand), None if trajectory is None else _smooth(trajectory)
 
 
 def _cjk_font() -> str | None:
@@ -100,13 +115,14 @@ def render_sequence(
     ``trajectory`` ``(T, 2)`` moves the hand (``Motion.trajectory``)."""
     if labels is not None and len(labels) != len(landmarks):
         raise ValueError("labels must have one entry per frame")
-    limit = 0.8
+    landmarks = np.array(landmarks, dtype=np.float32)
     if trajectory is not None:
         if len(trajectory) != len(landmarks):
             raise ValueError("trajectory must have one entry per frame")
-        landmarks = np.array(landmarks, dtype=np.float32)
         landmarks[..., :2] += np.asarray(trajectory)[:, None, :]
-        limit = max(limit, float(np.abs(landmarks[..., :2]).max()) + 0.05)
+    low, high = landmarks[..., :2].min(axis=(0, 1)), landmarks[..., :2].max(axis=(0, 1))
+    landmarks[..., :2] -= (low + high) / 2
+    limit = max(0.8, float((high - low).max()) / 2 + 0.1)
     return [
         render_frame(landmarks[t], None if labels is None else labels[t], size, limit)
         for t in range(len(landmarks))

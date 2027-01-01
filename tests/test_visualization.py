@@ -4,10 +4,10 @@ import pytest
 pytest.importorskip("matplotlib")
 
 from openfs_ja.visualization import (  # noqa: E402
-    normalize_bone_length,
     render_frame,
     render_sequence,
     save_animation,
+    stabilize,
 )
 
 
@@ -15,10 +15,17 @@ def hand(t=3, seed=0):
     return np.random.default_rng(seed).normal(scale=0.2, size=(t, 21, 3)).astype(np.float32)
 
 
-def test_normalize_bone_length():
-    out = normalize_bone_length(hand())
+def test_stabilize_undoes_per_frame_scale():
+    still = np.repeat(hand(1), 9, axis=0)
+    scale = np.array([1.0, 1.0, 1.0, 1.0, 3.0, 1.0, 1.0, 1.0, 1.0])[:, None, None]
+    trajectory = np.zeros((9, 2), dtype=np.float32)
+    out, path = stabilize(still * scale, trajectory)
     assert np.allclose(out[:, 0], 0)
-    np.testing.assert_allclose(np.linalg.norm(out[:, 5] - out[:, 17], axis=-1), 0.4, atol=1e-4)
+    # the frame blown up 3x comes back to the size of the others (up to the 5-frame median)
+    np.testing.assert_allclose(out[[0, -1]], out[[1, -2]], atol=1e-5)
+    assert np.ptp(out[0, :, :2], axis=0).max() == pytest.approx(1, abs=1e-4)
+    assert path is not None and path.shape == (9, 2)
+    assert stabilize(still)[1] is None
 
 
 def test_render_shapes_and_label_validation():
