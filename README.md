@@ -1,13 +1,13 @@
 # OpenFS-ja
 
+[![Model](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-Model-blue)](https://huggingface.co/rmuraix/OpenFS-ja)
+[![Demo](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-Demo-yellow)](https://huggingface.co/spaces/rmuraix/OpenFS-ja)
+
 Japanese fingerspelling (指文字) motion generation: kana in, hand-landmark time series out.
 
 OpenFS-ja is an independent Japanese adaptation of [OpenFS](https://github.com/AIRC-KETI/OpenFS)
-(CVPR 2026) by Ryota Murai, trained on [ub-MOJI](https://huggingface.co/datasets/kanglabs/ub-MOJI).
+(CVPR 2026), trained on [ub-MOJI](https://huggingface.co/datasets/kanglabs/ub-MOJI).
 The OpenFS authors are not involved in it.
-
-[Model](https://huggingface.co/rmuraix/OpenFS-ja) ·
-[Demo](https://huggingface.co/spaces/rmuraix/OpenFS-ja)
 
 For non-commercial research and education only (see [License](#license)).
 
@@ -89,8 +89,7 @@ mise run sync && mise run ci
 ## License
 
 [OpenFS Non-Commercial Research License](LICENSE): non-commercial research and education only.
-Copyright of the original code: AIRC-KETI and the OpenFS authors; of the OpenFS-ja modifications:
-Ryota Murai. ub-MOJI has its own [terms](https://huggingface.co/datasets/kanglabs/ub-MOJI/blob/main/LICENSE.md)
+Copyright notices are in [LICENSE](LICENSE). ub-MOJI has its own [terms](https://huggingface.co/datasets/kanglabs/ub-MOJI/blob/main/LICENSE.md)
 (academic research only, no redistribution of the data).
 
 ## Citation
